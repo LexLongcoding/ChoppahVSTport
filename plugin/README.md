@@ -30,18 +30,23 @@ The user manual: [CHOPPAH-VST3-Manual.pdf](docs/CHOPPAH-VST3-Manual.pdf).
 
 ## MIDI
 
-These are the firmware's own MIDI notes:
+By default (KEY LAYOUT: **FM-1 KEYS**) a MIDI keyboard works like the FM-1's own 27 keys: the **white keys from F3 to
+G5 play slices 1–16** and **the black keys between them play the 11 pads** (F#3 ROLL 1/8, G#3 ROLL 1/16, A#3 ROLL
+1/32, C#4 REVERSE, D#4 GLITCH, F#4 HALF SPEED, G#4 TAPE STOP, A#4 GATE, C#5 RANDOM, D#5 FILTER, F#5 DUB). OCTAVE on
+the PLAY page moves the layout by octaves; the editor's keys show the note each one is on. Hold a white key to loop
+its slice; velocity counts unless VELOCITY is off.
 
 | Notes | What they play |
 | --- | --- |
-| C3–D#4 (48–63) | Slices 1–16, as the white keys. Hold a key to loop it; velocity counts unless VELOCITY is off. |
-| E4–D5 (64–74) | The 11 pads: ROLL ×3, REVERSE, GLITCH, HALF SPEED, TAPE STOP, GATE, RANDOM, FILTER, DUB |
 | 36, 38/40, 37/39, 42/44/46 | The Slice Map's kick, snare, percussion and hat slices (general MIDI drum notes) |
 | C1–B1 (24–35) | Switch to break 1–12 (the firmware's bank order), live |
 | CC 1 (mod wheel) | Moves the record while TAPE STOP is in SCRATCH mode |
 | CC 120 / 123 | Releases every held key and pad |
 
-All 219 settings are automatable parameters, including BREAK (the factory breaks by name, then USER WAV).
+KEY LAYOUT **CHROMATIC** uses the firmware's own MIDI map instead: C3–D#4 (48–63) slices 1–16, E4–D5 (64–74) the
+pads. Where OCTAVE puts the keys onto the drum or break notes, the keys win.
+
+All 221 settings are automatable parameters, including BREAK (the factory breaks by name, then USER WAV).
 
 ## Installing
 

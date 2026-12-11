@@ -295,6 +295,9 @@ protected:
             char n[4];
             std::snprintf(n, sizeof n, "%d", i + 1);
             label(kx + kw * 0.5f, y + h - 13, n, 12, lit ? BG : DIM, ALIGN_CENTER | ALIGN_MIDDLE);
+            char nn[8];
+            noteName(noteOfKey((int)values_[pKeyLayout], (int)values_[pOctave], i), nn, sizeof nn);
+            label(kx + kw * 0.5f, y + h - 30, nn, 8.5f, lit ? BG : FAINT, ALIGN_CENTER | ALIGN_MIDDLE);
             addRegion(kx, y + h * 0.58f, kw, h * 0.42f, A_WHITE, i);
         }
         for (int p = 0; p < (int)BRK_NPADS; p++) {
@@ -308,6 +311,9 @@ protected:
                 formatValue(pRollDiv1 + (uint32_t)p, values_[pRollDiv1 + p], d, sizeof d);
                 label(cx, y + 31, d, 9, lit ? BG : DIM, ALIGN_CENTER | ALIGN_MIDDLE);
             }
+            char nn[8];
+            noteName(noteOfKey((int)values_[pKeyLayout], (int)values_[pOctave], 16 + p), nn, sizeof nn);
+            label(cx, y + bh - 10, nn, 8.5f, lit ? BG : FAINT, ALIGN_CENTER | ALIGN_MIDDLE);
             addRegion(cx - bw / 2, y - 2, bw, bh, A_BLACK, p);
         }
     }
@@ -322,8 +328,23 @@ protected:
             addRegion(tx, y, tw - 4, 26, A_TAB, i);
             tx += tw;
         }
-        label(x + 1000, y + 13, "C3-D#4 SLICES  |  E4-D5 PADS  |  C1-B1 BREAKS  |  36/38/42 KICK SNARE HAT", 9,
-              FAINT, ALIGN_RIGHT | ALIGN_MIDDLE);
+        label(x + 1000, y + 13, keysHint().c_str(), 9, FAINT, ALIGN_RIGHT | ALIGN_MIDDLE);
+    }
+
+    /* where the keys are on a MIDI keyboard, in the layout chosen */
+    std::string keysHint() const
+    {
+        const int lay = (int)values_[pKeyLayout], oct = (int)values_[pOctave];
+        char lo[8], hi[8], plo[8], phi[8], t[160];
+        noteName(noteOfKey(lay, oct, 0), lo, sizeof lo);
+        noteName(noteOfKey(lay, oct, 15), hi, sizeof hi);
+        noteName(noteOfKey(lay, oct, 16), plo, sizeof plo);
+        noteName(noteOfKey(lay, oct, 26), phi, sizeof phi);
+        if (lay == LAYOUT_CHROMATIC)
+            std::snprintf(t, sizeof t, "MIDI: %s-%s SLICES  |  %s-%s PADS  |  C1-B1 BREAKS", lo, hi, plo, phi);
+        else
+            std::snprintf(t, sizeof t, "MIDI: WHITE KEYS %s-%s SLICES  |  BLACK KEYS PADS  |  C1-B1 BREAKS", lo, hi);
+        return t;
     }
 
     void section(float x, float y, float w, const char *t)
@@ -396,15 +417,21 @@ protected:
         const uint32_t row2[] = {pComplexity, pAnchor, pRoll, pFill, pPhrase};
         for (int i = 0; i < 5; i++)
             knob(x + i * 80, y + 136, row2[i]);
-        section(x + 440, y + 118, 560, "NOTES");
-        static const char *const NOTE[] = {
-            "COMPLEX above 0 lets the generator rearrange the loop; ANCHOR keeps the downbeats, ROLLS and FILLS spice it up.",
-            "HOST SYNC runs the loop with the DAW's transport; KEYS ONLY plays only what you play; FREE RUN always runs.",
-            "Hold a white key to loop its slice (KEY + SLICE sets how); the black keys are the FM-1's performance pads.",
-            "MIDI notes 24-35 switch to the first 12 breaks; the mod wheel moves the record under TAPE STOP's SCRATCH.",
+        section(x + 430, y + 118, 160, "KEYBOARD");
+        knob(x + 430, y + 136, pKeyLayout);
+        knob(x + 510, y + 136, pOctave);
+        section(x + 630, y + 118, 370, "NOTES");
+        const bool fm1 = (int)values_[pKeyLayout] == LAYOUT_FM1;
+        const char *const NOTE[] = {
+            fm1 ? "White keys play the 16 slices, black keys the 11 pads," : "Chromatic (the firmware's MIDI notes):",
+            fm1 ? "as on the FM-1. OCTAVE moves them on your keyboard." : "C3-D#4 the slices, E4-D5 the pads.",
+            "Hold a white key to loop its slice (KEY + SLICE sets how).",
+            "COMPLEX above 0: the generator rearranges the loop.",
+            "C1-B1: breaks 1-12. 36/38/42: kick, snare, hat slices.",
+            "Mod wheel: the record under TAPE STOP's SCRATCH.",
         };
-        for (int i = 0; i < 4; i++)
-            label(x + 440, y + 142 + i * 20, NOTE[i], 9.5f, DIM);
+        for (int i = 0; i < 6; i++)
+            label(x + 630, y + 140 + i * 16, NOTE[i], 9.5f, i < 2 ? FG : DIM);
     }
 
     void drawFx(float x, float y)
@@ -609,10 +636,10 @@ protected:
         repaint();
     }
 
-    void note(uint8_t n, bool on)
+    void pressKey(int key, bool on)            /* 0..15 a white key (slice), 16..26 a black key (pad) */
     {
         if (dsp_)
-            dsp_->uiMidi(on ? 0x90 : 0x80, n, on ? 100 : 0);
+            dsp_->uiKey(key, on);
     }
 
     void stepBreak(int d)
@@ -652,11 +679,11 @@ protected:
                 drag_ = -1;
             }
             if (pressedWhite_ >= 0) {
-                note((uint8_t)(48 + pressedWhite_), false);
+                pressKey(pressedWhite_, false);
                 pressedWhite_ = -1;
             }
             if (pressedBlack_ >= 0) {
-                note((uint8_t)(64 + pressedBlack_), false);
+                pressKey(16 + pressedBlack_, false);
                 pressedBlack_ = -1;
             }
             repaint();
@@ -699,11 +726,11 @@ protected:
         case A_SLICE:
             sel_ = r->arg;
             pressedWhite_ = r->arg;
-            note((uint8_t)(48 + r->arg), true);
+            pressKey(r->arg, true);
             break;
         case A_BLACK:
             pressedBlack_ = r->arg;
-            note((uint8_t)(64 + r->arg), true);
+            pressKey(16 + r->arg, true);
             break;
         case A_SELECT: sel_ = r->arg; break;
         case A_FXTYPE:

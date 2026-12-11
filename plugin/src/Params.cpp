@@ -7,6 +7,32 @@
 namespace chp {
 
 const char *const PLAY_MODE_NAMES[3] = {"HOST SYNC", "KEYS ONLY", "FREE RUN"};
+const char *const KEY_LAYOUT_NAMES[2] = {"FM-1 KEYS", "CHROMATIC"};
+/* F F# G G# A A# B C C# D D# E | F F# G G# A A# B C C# D D# E | F F# G: white keys count up from 0, black from 16 */
+const int8_t FM1_KEY_OF_SEMITONE[27] = {0, 16, 1, 17, 2, 18, 3, 4, 19, 5, 20, 6,
+                                        7, 21, 8, 22, 9, 23, 10, 11, 24, 12, 25, 13,
+                                        14, 26, 15};
+
+int noteOfKey(int layout, int octave, int key)
+{
+    if (key < 0 || key > 26)
+        return -1;
+    if (layout == LAYOUT_CHROMATIC)                /* the firmware's MIDI: C3.. slices, E4.. pads */
+        return key < 16 ? 48 + key : 64 + key - 16;
+    for (int i = 0; i < 27; i++)
+        if (FM1_KEY_OF_SEMITONE[i] == key) {
+            const int n = kFm1LowestNote + 12 * octave + i;
+            return n >= 0 && n < 128 ? n : -1;
+        }
+    return -1;
+}
+
+void noteName(int note, char *out, size_t n)
+{
+    static const char *const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    if (note < 0) { std::snprintf(out, n, "-"); return; }
+    std::snprintf(out, n, "%s%d", N[note % 12], note / 12 - 1);   /* (C3 = 48) */
+}
 const char *const TEMPO_SRC_NAMES[2] = {"HOST", "MANUAL"};
 const char *const PITCH_MODE_NAMES[2] = {"SPEED", "KEEP LENGTH"};
 const char *const SNAP_NAMES[7] = {"OFF", "1/8 SLICE", "1/4 SLICE", "1/2 SLICE", "1 SLICE", "2 SLICES", "4 SLICES"};
@@ -204,6 +230,8 @@ static void build()
         std::snprintf(name, sizeof name, "Slice %d Level", k + 1);
         set(slxParam(k, SX_LEVEL), sym, name, "LEVEL", "%", 0.0f, 100.0f, sx.level, K_INT, G_SLX);
     }
+    choice(pKeyLayout, "key_layout", "Key Layout", "KEY LAYOUT", KEY_LAYOUT_NAMES, 2, LAYOUT_FM1, G_PLAY);
+    set(pOctave, "octave", "Keyboard Octave", "OCTAVE", "", -3.0f, 3.0f, 0.0f, K_INT, G_PLAY);
 }
 
 const ParamInfo &param(uint32_t i)
@@ -223,6 +251,8 @@ void formatValue(uint32_t i, float v, char *out, size_t n)
         std::snprintf(out, n, "%s", p.choices[c]);
     } else if (p.kind == K_BOOL)
         std::snprintf(out, n, "%s", v >= 0.5f ? "ON" : "OFF");
+    else if (i == pOctave)
+        std::snprintf(out, n, "%+d", (int)std::lround(v));
     else if (i == pPitch || i == pRollPitch || i == pHalfPitch || i == pDblPitch ||
              (i >= pKey0 && i < pSlx0 && (i - pKey0) % 4 == KY_PITCH))
         std::snprintf(out, n, "%+d st", (int)std::lround(v));

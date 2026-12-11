@@ -46,6 +46,7 @@ public:
     void uiStatus(ChoppahStatus &s);
     bool uiPeaks(uint32_t id, float (*peaks)[2]);      /* kOverview x {min, max}; false: not this break's */
     void uiMidi(uint8_t status, uint8_t d1, uint8_t d2);   /* as if it came in over MIDI, at the next block */
+    void uiKey(int key, bool down);                        /* the editor's keyboard: key 0..15 a slice, 16..26 a pad */
 
 protected:
     const char *getLabel() const override { return "CHOPPAH"; }
@@ -57,7 +58,7 @@ protected:
     const char *getMaker() const override { return "CHOPPAH"; }
     const char *getHomePage() const override { return "https://choppah.app/"; }
     const char *getLicense() const override { return "MPL-2.0"; }
-    uint32_t getVersion() const override { return d_version(0, 1, 0); }
+    uint32_t getVersion() const override { return d_version(0, 1, 1); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort &port) override;
     void initParameter(uint32_t index, Parameter &parameter) override;
@@ -86,6 +87,7 @@ private:
     void installBreaks();
     void handleMidi(uint8_t status, uint8_t d1, uint8_t d2);
     void releaseAll();
+    void pressKey(int key, bool down, uint32_t vel16);
     void renderOut(float *l, float *r, uint32_t n);
     void renderEngine(float *l, float *r, uint32_t n);
     void loaderMain();
@@ -136,6 +138,7 @@ private:
     uint32_t heldKeys_ = 0, heldPads_ = 0;
     std::atomic<uint32_t> uiHeldKeys_{0}, uiHeldPads_{0};
     int lastCC1_ = -1;
+    int8_t noteKey_[128];                          /* the key each held note pressed (-1 none): its note-off lets that go */
     bool hostPlaying_ = false;
     std::atomic<bool> uiHostPlaying_{false};
     bool syncOn_ = false;

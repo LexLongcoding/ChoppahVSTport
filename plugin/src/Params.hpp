@@ -35,7 +35,9 @@ enum : uint32_t {
     /* the white keys (brk_keyset_t) and the slices' own effects (brk_slicefx_t) */
     pKey0,                                                  /* kKeys x {length, pitch, start, mode} */
     pSlx0 = pKey0 + kKeys * 4,                              /* kKeys x {type, amount, tone, level} */
-    pCount = pSlx0 + kKeys * 4
+    /* (appended in 0.1.1: the IDs before them stay) */
+    pKeyLayout = pSlx0 + kKeys * 4, pOctave,
+    pCount
 };
 
 enum { SL_TYPE, SL_ON, SL_P1, SL_P2, SL_P3, SL_MIX };
@@ -46,6 +48,7 @@ inline uint32_t keyParam(int k, int f) { return pKey0 + (uint32_t)(k * 4 + f); }
 inline uint32_t slxParam(int k, int f) { return pSlx0 + (uint32_t)(k * 4 + f); }
 
 enum { PLAY_HOST, PLAY_KEYS, PLAY_FREE };
+enum { LAYOUT_FM1, LAYOUT_CHROMATIC };
 enum { TEMPO_HOST, TEMPO_MANUAL };
 
 enum Kind : uint8_t { K_FLOAT, K_INT, K_BOOL, K_CHOICE };
@@ -65,6 +68,7 @@ enum { G_PLAY, G_GEN, G_FX, G_PADS, G_KEYS, G_SLX };
 
 /* the names the engine's tables give (its own words, as the FM-1's screen shows them) */
 extern const char *const PLAY_MODE_NAMES[3];
+extern const char *const KEY_LAYOUT_NAMES[2];
 extern const char *const TEMPO_SRC_NAMES[2];
 extern const char *const PITCH_MODE_NAMES[2];
 extern const char *const SNAP_NAMES[7];
@@ -91,6 +95,14 @@ extern const char *const PAD_NAMES[11];
 extern const char *const PAD_SHORT[11];
 /* each FX type's three settings, as brk_fx.h documents them */
 extern const char *const FXT_PARAM_NAMES[15][4];
+
+/* the FM-1's keyboard, F3..G5 (27 keys): for each semitone from its lowest F, the white key (0..15, a slice) or the
+ * black key (16..26: pad k - 16) it is */
+extern const int8_t FM1_KEY_OF_SEMITONE[27];
+constexpr int kFm1LowestNote = 53;    /* F3 (C3 = 48, the firmware's numbering) */
+/* the MIDI note that plays key k (0..15 white, 16..26 black) in a layout, at an octave; -1 none */
+int noteOfKey(int layout, int octave, int key);
+void noteName(int note, char *out, size_t n);
 
 const ParamInfo &param(uint32_t i);
 void formatValue(uint32_t i, float v, char *out, size_t n);

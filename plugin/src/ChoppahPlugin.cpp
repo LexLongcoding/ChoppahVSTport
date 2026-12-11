@@ -13,15 +13,15 @@ using namespace chp;
 static constexpr uint32_t kDubLine = 30720u;      /* app.c CH_DUB_LEN: the dub delay's line */
 static constexpr uint32_t kBlock = 256u;          /* app.h APP_BLOCK: the engine renders at most this at once */
 
-/* MIDI notes, as the firmware's (app.c MIDI_SLICE0, MIDI_PAD0, MIDI_BRK0) */
-static constexpr uint8_t kNoteSlice0 = 48u;       /* C3: slice 1 .. D#4: slice 16 */
-static constexpr uint8_t kNotePad0 = 64u;         /* E4: pad 1 .. D5: pad 11 */
+/* MIDI notes: the keys by layout (Params noteOfKey: the FM-1's keyboard, or the firmware's chromatic MIDI_SLICE0 /
+ * MIDI_PAD0), the breaks as the firmware's MIDI_BRK0 */
 static constexpr uint8_t kNoteBreak0 = 24u;       /* C1: break 1 .. B1: break 12 */
 
 ChoppahPlugin::ChoppahPlugin() : Plugin(pCount, 0, 1)
 {
     for (uint32_t i = 0; i < pCount; i++)
         values_[i].store(param(i).def, std::memory_order_relaxed);
+    std::memset(noteKey_, -1, sizeof noteKey_);
 
     Library::get().load(findLibraryDir(getBundlePath()));
 
@@ -135,7 +135,9 @@ float ChoppahPlugin::getParameterValue(uint32_t index) const { return index < pC
 uint32_t ChoppahPlugin::dirtyBit(uint32_t i)
 {
     if (i == pOutput) return D_OUT;
-    if (i == pTempo || i == pTempoSrc || i == pPlayMode || i == pBreak || i == pUserBars || i == pVelocity) return 0;
+    if (i == pTempo || i == pTempoSrc || i == pPlayMode || i == pBreak || i == pUserBars || i == pVelocity ||
+        i == pKeyLayout || i == pOctave)
+        return 0;
     if (i == pFxWet || i == pDj || (i >= pSlot0 && i < pFltTarget) || i == pFltTarget || i == pFltRes ||
         i == pFltSpeed || i == pDubDiv || i == pDubFb || i == pDubTone || i == pDubMix)
         return D_FX;
@@ -457,34 +459,63 @@ void ChoppahPlugin::applyOut()
 }
 
 /* ------------------------------------------------------------------------------------------------------ MIDI --- */
+void ChoppahPlugin::pressKey(int key, bool down, uint32_t vel16)
+{
+    if (key < 16) {                            /* a white key: its slice */
+        if (down) {
+            E->p_brk_key_vel(key, 1, vel16 < 1u ? 1u : vel16);
+            heldKeys_ |= 1u << key;
+        } else if (heldKeys_ >> key & 1u) {
+            E->p_brk_key_vel(key, 0, 16u);
+            heldKeys_ &= ~(1u << key);
+        }
+    } else if (key < 16 + (int)BRK_NPADS) {    /* a black key: its pad */
+        const int p = key - 16;
+        if (down && !(heldPads_ >> p & 1u)) {
+            E->p_brk_pad(p, 1);
+            heldPads_ |= 1u << p;
+        } else if (!down && heldPads_ >> p & 1u) {
+            E->p_brk_pad(p, 0);
+            heldPads_ &= ~(1u << p);
+        }
+    }
+}
+
 void ChoppahPlugin::handleMidi(uint8_t status, uint8_t d1, uint8_t d2)
 {
     const uint8_t type = status & 0xF0u;
     if (type == 0x90u || type == 0x80u) {
         const bool on = type == 0x90u && d2;
-        if (d1 >= kNoteSlice0 && d1 < kNoteSlice0 + 16u) {
-            const int s = d1 - kNoteSlice0;
+        d1 &= 0x7Fu;
+        if (!on) {                             /* a note-off lets go of what its note-on pressed */
+            if (noteKey_[d1] >= 0) {
+                pressKey(noteKey_[d1], false, 16u);
+                noteKey_[d1] = -1;
+            }
+            return;
+        }
+        int key = -1;
+        const int layout = (int)pv(pKeyLayout);
+        if (layout == LAYOUT_CHROMATIC) {      /* the firmware's MIDI notes: C3..D#4 slices, E4..D5 pads */
+            if (d1 >= 48u && d1 < 64u)
+                key = d1 - 48;
+            else if (d1 >= 64u && d1 < 64u + BRK_NPADS)
+                key = 16 + d1 - 64;
+        } else {                               /* the FM-1's keyboard: white keys slices, black keys pads */
+            const int rel = (int)d1 - (kFm1LowestNote + 12 * (int)pv(pOctave));
+            if (rel >= 0 && rel < 27)
+                key = FM1_KEY_OF_SEMITONE[rel];
+        }
+        if (key >= 0) {
             const uint32_t vel = pv(pVelocity) >= 0.5f ? (d2 * 16u + 126u) / 127u : 16u;   /* (app.c's) */
-            if (on) {
-                E->p_brk_key_vel(s, 1, vel < 1u ? 1u : vel);
-                heldKeys_ |= 1u << s;
-            } else if (heldKeys_ >> s & 1u) {
-                E->p_brk_key_vel(s, 0, 16u);
-                heldKeys_ &= ~(1u << s);
-            }
-        } else if (d1 >= kNotePad0 && d1 < kNotePad0 + BRK_NPADS) {
-            const int p = d1 - kNotePad0;
-            if (on && !(heldPads_ >> p & 1u)) {
-                E->p_brk_pad(p, 1);
-                heldPads_ |= 1u << p;
-            } else if (!on && heldPads_ >> p & 1u) {
-                E->p_brk_pad(p, 0);
-                heldPads_ &= ~(1u << p);
-            }
-        } else if (on && d1 >= 36u && d1 <= 46u && (0x55Fu >> (d1 - 36u) & 1u)) {   /* the drum notes: a role's slice */
+            if (noteKey_[d1] >= 0 && noteKey_[d1] != key)
+                pressKey(noteKey_[d1], false, 16u);
+            noteKey_[d1] = (int8_t)key;
+            pressKey(key, true, vel);
+        } else if (d1 >= 36u && d1 <= 46u && (0x55Fu >> (d1 - 36u) & 1u)) {   /* the drum notes: a role's slice */
             E->p_brk_role_hit(d1 == 36u ? ROLE_KICK : d1 == 38u || d1 == 40u ? ROLE_SNARE
                               : d1 == 37u || d1 == 39u ? ROLE_PERC : ROLE_HAT);
-        } else if (on && d1 >= kNoteBreak0 && d1 < kNoteBreak0 + 12u) {
+        } else if (d1 >= kNoteBreak0 && d1 < kNoteBreak0 + 12u) {
             const int b = d1 - kNoteBreak0;
             if (b < Library::get().count()) {
                 midiBreak_.store(b);
@@ -510,6 +541,16 @@ void ChoppahPlugin::releaseAll()
         if (heldPads_ >> p & 1u)
             E->p_brk_pad(p, 0);
     heldKeys_ = heldPads_ = 0u;
+    std::memset(noteKey_, -1, sizeof noteKey_);
+}
+
+void ChoppahPlugin::uiKey(int key, bool down)
+{
+    uint32_t w = qW_.load(std::memory_order_relaxed);
+    if (key < 0 || key > 26 || w - qR_.load(std::memory_order_acquire) >= (uint32_t)kQueue)
+        return;
+    queue_[w % kQueue] = 0x80000000u | (down ? 0x100u : 0u) | (uint32_t)key;
+    qW_.store(w + 1, std::memory_order_release);
 }
 
 void ChoppahPlugin::uiMidi(uint8_t status, uint8_t d1, uint8_t d2)
@@ -681,7 +722,10 @@ void ChoppahPlugin::run(const float **, float **outputs, uint32_t frames, const 
         const uint32_t r = qR_.load(std::memory_order_relaxed);
         const uint32_t e = queue_[r % kQueue];
         qR_.store(r + 1, std::memory_order_release);
-        handleMidi((uint8_t)e, (uint8_t)(e >> 8), (uint8_t)(e >> 16));
+        if (e & 0x80000000u)
+            pressKey((int)(e & 0xFFu), (e & 0x100u) != 0, 13u);   /* (the editor's: velocity ~100) */
+        else
+            handleMidi((uint8_t)e, (uint8_t)(e >> 8), (uint8_t)(e >> 16));
     }
     uint32_t done = 0, ev = 0;
     while (done < frames) {
