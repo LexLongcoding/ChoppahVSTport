@@ -1,0 +1,21 @@
+# CHOPPAH: LINK never reconnects automatically. The host's generic BLE MIDI stand-in is not a Choppah and must
+# not be connected or remembered as a peer. A physical two-FM-1 test covers explicit request and receiver approval.
+#   app/build/host/choppah_host tests/scenarios/link_auto.txt app/build/scenarios
+wait 2600
+listen
+tap GLO
+wait 100
+turn SELECT 2 10
+wait 100
+expect gpage 5
+wait 700
+expect link_rows 1
+expect link_up 0
+expect link_peer 0
+shot link_auto_looking.png
+# Even an explicit Link action rejects a non-Choppah Bluetooth MIDI device.
+tap SEL
+wait 100
+expect link_up 0
+expect link_peer 0
+expect link 1

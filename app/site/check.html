@@ -1,0 +1,181 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- CHOPPAH's hardware check (docs/HARDWARE_CHECK.md, issues #7, #9, #10): the FM-1 over Web MIDI (fm1link.js), its
+     audio load and xruns read while you play it at its worst (STATUS's 1.9 tail: plat_cpu_pct, its peak, the
+     xruns), a soak, the checks only ears and eyes can make, and one record (JSON) of it all to attach to the issue.
+     tools/site_style.py puts it at check/ on the site; it also runs from app/site itself:
+       cd app/site && python3 -m http.server 8000   then http://localhost:8000/check.html (Chrome or Edge) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHOPPAH · Hardware check</title>
+<style>/*SITE_CSS*/
+.chk { --line: #2c2a24; --dim: #9a9488; font-family: system-ui, sans-serif; }
+.chk main { max-width: 900px; margin: 0 auto; padding: 0 16px 60px; }
+.chk section { border: 1px solid var(--line); padding: 16px 18px; margin: 0 0 18px; }
+.chk h2 { margin: 0 0 6px; font-size: 20px; }
+.chk .sub, .chk .hint { color: var(--dim); }
+.chk .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.chk button { padding: 9px 14px; font-weight: 600; cursor: pointer; }
+.chk table { border-collapse: collapse; width: 100%; font: 13px/1.4 ui-monospace, monospace; }
+.chk td, .chk th { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+.chk .bad { color: #ff6848; } .chk .ok { color: #5fd35f; }
+.chk label.c { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.chk textarea { width: 100%; min-height: 60px; }
+.chk canvas { width: 100%; height: 120px; background: #000; display: block; }
+</style>
+</head>
+<body class="chk">
+<!--HEADER-->
+<main>
+<h1>Hardware check</h1>
+<p class="sub">For the release's acceptance on a real FM-1 (issues #7, #9 and #10): its audio load and xruns while
+you play it at its worst, a soak, the checks only your ears and eyes can make, and a record of it all to attach to the
+issue. Chrome or Edge, the FM-1 on USB with CHOPPAH 1.9 or later (its STATUS carries the load).</p>
+
+<section>
+  <h2>1. The FM-1</h2>
+  <div class="row"><button id="connect">Connect</button><span id="devSay" class="sub"></span></div>
+  <div class="row"><label>Which FM-1 (its serial, or how you know it) <input id="unit" size="28" placeholder="the one on the desk"></label>
+    <label>Its flash <select id="flash"><option value="">not known</option><option>stock (as M-VAVE made it)</option><option>UC25HQ80</option><option>other</option></select></label></div>
+</section>
+
+<section>
+  <h2>2. The load</h2>
+  <p class="sub">Load a pack with loops and one-shots first, fill all six FX slots, latch L1 on ARP and three effect pads
+  (SEL + a pad) so the layer and the pads count too. Run it: four seconds stopped (the baseline), then press PLAY on the
+  FM-1 and play it as hard as you can (rolls, a key looping, a split) for the time you set, the load read four times a
+  second. Under 85 % and no xruns passes (PRD LY-053, PO-002).</p>
+  <div class="row"><label>Seconds playing <input id="per" type="number" value="60" min="10" max="600" style="width:6ch"></label>
+    <button id="stress" disabled>Run the stress</button><button id="stop" disabled>Stop</button><span id="stressSay" class="sub"></span></div>
+  <canvas id="plot" width="900" height="120" aria-label="The audio's load over the run"></canvas>
+  <table id="loadTable"><thead><tr><th>Step</th><th>Load (highest)</th><th>Load (mean)</th><th>Xruns</th><th></th></tr></thead><tbody></tbody></table>
+</section>
+
+<section>
+  <h2>3. The soak</h2>
+  <p class="sub">Press PLAY on the FM-1 (a recording playing back is best: SEQ's pattern with a take) and leave it for as
+  long as you set (an hour for the release), the load and the xruns read all the while. The page keeps the record.</p>
+  <div class="row"><label>Minutes <input id="mins" type="number" value="60" min="1" max="600" style="width:6ch"></label>
+    <button id="soak" disabled>Run the soak</button><span id="soakSay" class="sub"></span></div>
+</section>
+
+<section>
+  <h2>4. What only you can check</h2>
+  <p class="sub">Tick what passed; anything that didn't, say what happened in the notes.</p>
+  <div id="checks"></div>
+  <label>Notes<textarea id="notes" placeholder="what you heard, anything odd"></textarea></label>
+</section>
+
+<section>
+  <h2>5. The record</h2>
+  <p class="sub">One file with the firmware, the device, every reading and the checklist. Attach it to the issue
+  (#7 for the release, #9 for the budget, #10 for the layer's flash writes).</p>
+  <div class="row"><button id="save">Download the record</button><span id="saveSay" class="sub"></span></div>
+</section>
+</main>
+<script type="module">
+import { FM1Link } from "./fm1link.js";
+const $ = (id) => document.getElementById(id);
+const CHECKS = [
+  ["no_pop_save", "#10 · SAVE while a loop (latched L1) and a one-shot sound: no click or pop, the loop comes back after the write"],
+  ["no_pop_pack", "#10 · A pack installed while a loop sounds (stop first, then play again after): no click, no stuck voice"],
+  ["flash_intact", "#10 · After ten SAVEs and two pack installs, every break, loop and one-shot plays right, the settings are as saved, after a power cycle too"],
+  ["keys", "1.9 · ARP: the white keys play the slices; each black key plays what the pack's map says (pad, loop, shot, nothing) and the screen shows it"],
+  ["midi_cc", "#6 · A CC controller: CC 40 / 41 pick the break and the pattern, CC 44 plays and stops, CC 50-60 press the black keys"],
+  ["clock", "#7 · Following MIDI clock for 10 minutes: no drift against the DAW, a recording plays back in phase"],
+  ["install", "#7 · The installer: install, restore stock, install again; the FM-1 boots each time"],
+  ["reader", "LY-030 · The screen reader (choppah.app's reader page) says the ARP keys' names (L1 BASS LATCHED, S3 …)"],
+];
+$("checks").innerHTML = CHECKS.map(([id, t]) => `<label class="c"><input type="checkbox" id="c_${id}"> <span>${t}</span></label>`).join("");
+let link = null, run = null;
+const rec = { what: "CHOPPAH hardware check", page: 1, started: new Date().toISOString(), ua: navigator.userAgent, device: null, steps: [], soak: null };
+const say = (id, t, bad) => { $(id).innerHTML = bad ? `<span class="bad">${t}</span>` : t; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+$("connect").onclick = async () => {
+  try {
+    link = await FM1Link.open();
+    if (!link) return say("devSay", "No CHOPPAH answered: is it on USB, and is this Chrome or Edge?", true);
+    const info = await link.info(), name = await link.hello();
+    const st = await link.load();
+    rec.device = { firmware: name || null, proto: info.proto };
+    if (!st.load) return say("devSay", `${name || "CHOPPAH"}: its STATUS carries no load figures (it needs CHOPPAH 1.9 or later)`, true);
+    say("devSay", `${name || "CHOPPAH"} · INFO ${info.proto} · load now ${st.load.cpu} % · ${st.load.xruns} xruns since it started`);
+    $("stress").disabled = $("soak").disabled = false;
+  } catch (e) { say("devSay", e.message, true); }
+};
+
+/* the readings: STATUS four times a second while fn runs; -> {peak, mean, xruns} */
+const plot = [];
+function draw() {
+  const c = $("plot"), g = c.getContext("2d"), w = c.width, h = c.height;
+  g.fillStyle = "#000"; g.fillRect(0, 0, w, h);
+  g.strokeStyle = "#553"; g.beginPath(); g.moveTo(0, h * 0.15); g.lineTo(w, h * 0.15); g.stroke();   /* 85 % */
+  g.strokeStyle = "#ffb846"; g.beginPath();
+  plot.slice(-w).forEach((v, i) => { const y = h - Math.min(1, v / 100) * h; i ? g.lineTo(i, y) : g.moveTo(i, y); });
+  g.stroke();
+}
+async function readFor(ms, label, onEach = null) {
+  const t0 = Date.now(), first = await link.load();
+  let peak = 0, sum = 0, n = 0, last = first;
+  while (Date.now() - t0 < ms && run && !run.stop) {
+    await sleep(250);
+    last = await link.load();
+    peak = Math.max(peak, last.load.cpu_peak); sum += last.load.cpu; n++;
+    plot.push(last.load.cpu_peak); draw();
+    if (onEach) onEach(last);
+  }
+  const r = { step: label, cpu_peak: peak, cpu_mean: n ? Math.round(sum / n) : 0, xruns: last.load.xruns - first.load.xruns, ms: Date.now() - t0 };
+  r.pass = r.cpu_peak < 85 && r.xruns === 0;
+  return r;
+}
+function row(r) {
+  $("loadTable").tBodies[0].insertAdjacentHTML("beforeend", `<tr><td>${r.step}</td><td>${r.cpu_peak} %</td><td>${r.cpu_mean} %</td><td>${r.xruns}</td>` +
+    `<td class="${r.pass ? "ok" : "bad"}">${r.pass ? "pass" : "FAIL"}</td></tr>`);
+}
+
+$("stress").onclick = async () => {
+  run = {}; $("stop").disabled = false; $("stress").disabled = $("soak").disabled = true;
+  try {
+    say("stressSay", "Stop the FM-1 (PLAY off): the baseline…");
+    const base = await readFor(4000, "stopped"); rec.steps.push(base); row(base);
+    const per = Math.max(10, +$("per").value || 60) * 1000;
+    say("stressSay", "Now press PLAY on the FM-1 and play it as hard as you can…");
+    const r = await readFor(per, `played hard, ${Math.round(per / 1000)} s`, (st) =>
+      say("stressSay", st.playing ? `Playing · now ${st.load.cpu} %` : "Waiting for PLAY on the FM-1…")); rec.steps.push(r); row(r);
+    const bad = rec.steps.filter((x) => !x.pass).length;
+    say("stressSay", bad ? `${bad} step(s) over 85 % or with xruns` : "Every step under 85 %, no xruns.", !!bad);
+  } catch (e) { say("stressSay", e.message, true); }
+  run = null; $("stop").disabled = true; $("stress").disabled = $("soak").disabled = false;
+};
+$("stop").onclick = () => { if (run) run.stop = true; };
+
+$("soak").onclick = async () => {
+  run = {}; $("stop").disabled = false; $("stress").disabled = $("soak").disabled = true;
+  const mins = Math.max(1, +$("mins").value || 60), t0 = Date.now();
+  try {
+    const r = await readFor(mins * 60000, `soak ${mins} min`, (st) => {
+      const left = Math.max(0, mins * 60 - Math.round((Date.now() - t0) / 1000));
+      say("soakSay", `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left · now ${st.load.cpu} % · ${st.playing ? "playing" : "STOPPED: press PLAY"}`);
+    });
+    rec.soak = r; row(r);
+    say("soakSay", r.pass ? `Done: highest ${r.cpu_peak} %, no xruns.` : `Done: highest ${r.cpu_peak} %, ${r.xruns} xruns.`, !r.pass);
+  } catch (e) { say("soakSay", `${e.message} (after ${Math.round((Date.now() - t0) / 60000)} min)`, true); rec.soak = { error: e.message, after_ms: Date.now() - t0 }; }
+  run = null; $("stop").disabled = true; $("stress").disabled = $("soak").disabled = false;
+};
+
+$("save").onclick = () => {
+  rec.saved = new Date().toISOString();
+  rec.unit = $("unit").value.trim() || null; rec.flash = $("flash").value || null;
+  rec.checks = Object.fromEntries(CHECKS.map(([id, t]) => [id, { passed: $("c_" + id).checked, what: t }]));
+  rec.notes = $("notes").value;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2)], { type: "application/json" }));
+  a.download = `choppah-hardware-check-${rec.saved.slice(0, 10)}.json`; a.click();
+  say("saveSay", "Saved: attach it to the issue, with the firmware's SHA (choppah.app/beta says it).");
+};
+</script>
+</body>
+</html>

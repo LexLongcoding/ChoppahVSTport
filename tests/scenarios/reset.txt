@@ -1,0 +1,46 @@
+# CHOPPAH: GLOBAL's RESET ALL (SYSTEM: GLO three times, K4 turned twice within 3 s): every setting and pattern back to the start,
+# saved; the tempo back to 160; the lobotomy screen for 3 s (a key or button after half a second ends it, and does nothing else)
+#   app/build/host/choppah_host tests/scenarios/reset.txt app/build/scenarios
+wait 2600
+tap ENV
+turn K1 20 10
+wait 200
+expect_bpm 179 181
+tap GLO
+tap GLO
+tap GLO
+wait 200
+turn K4 1 10
+wait 200
+shot r_ask.png
+turn K4 1 10
+wait 500
+expect lobo 1
+shot r_lobotomized.png
+expect_bpm 159 161
+wait 3000
+expect lobo 0
+shot r_done.png
+expect page 3
+tap HOME
+tap GLO
+tap GLO
+tap GLO
+wait 200
+turn K4 1 10
+turn K4 1 10
+wait 300
+expect lobo 1
+tap HOME
+wait 200
+expect lobo 1
+expect page 3
+wait 400
+tap HOME
+wait 200
+expect lobo 0
+expect page 3
+tap HOME
+wait 200
+expect page 0
+shot r_dismissed.png

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "choppah",
+  "name": "CHOPPAH",
+  "author": "Laurens Profittlich",
+  "license": "MPL-2.0",
+  "tagline": "An Amen chopper for the FM-1",
+  "description": "CHOPPAH turns the M-VAVE FM-1 into an Amen break chopper. Five classic Amen-family breaks are cut into sixteen slices on the white keys; hold a key to loop it. The black keys are momentary pads for rolls, reverse, freeze, tape stop, gate, filter and dub throws. A live generator rearranges the break, and a four-slot FX chain and a DJ filter sit behind it. The split puts a bar of one break and a bar of another in one loop: latch either bar, or layer a key of each. Packs of your own breaks, loops and one-shots come from choppah.app.",
+  "tags": ["drum-machine", "sampler"],
+  "install": "https://choppah.app/install/",
+  "site": "https://choppah.app/",
+  "source": "https://github.com/profikid/fm1-break-choppah",
+  "screenshot": "docs/img/fmhub-choppah.png",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["bluetooth-midi", "bluetooth-midi-devices", "usb-audio-in", "screen-reader", "backup"]
+  },
+  "credits": "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+}

@@ -1,0 +1,63 @@
+# CHOPPAH: SEQ heard as you edit it (issue #109). Stopped: a white key on HITS plays the hit on that 16th (its slice,
+# its velocity), K1 SLICE and K2 NUDGE play the hit as it is now, a drum step put on plays its role's slice; an empty
+# 16th, a hit taken away or a drum step taken off stay quiet. Auditions are never recorded.
+#   app/build/host/choppah_host tests/scenarios/seq_hear.txt app/build/scenarios
+wait 2600
+tap SEQ
+wait 300
+expect playing 0
+# an empty 16th: quiet
+tapkey w0
+wait 400
+peakreset
+wait 300
+expect peak_db_max -60
+# K1 on it: a new hit, heard
+peakreset
+turn K1 5 10
+wait 200
+expect pat_step_slice 5
+shot q_hear_hit.png
+expect peak_db_min -30
+wait 2000
+# another 16th, then back to the hit: heard, nothing recorded by hearing it
+tapkey w4
+wait 2000
+peakreset
+tapkey w0
+wait 200
+expect peak_db_min -30
+expect pat_evs 2
+wait 2000
+# K2 NUDGE: heard
+peakreset
+turn K2 1 10
+wait 200
+expect peak_db_min -30
+expect pat_evs 2
+wait 2000
+# K1 past slice 1: the hit goes, quiet
+turn K1 -10 10
+wait 2000
+peakreset
+turn K1 -1 10
+wait 300
+expect pat_step_slice 0
+expect peak_db_max -60
+# a drum lane: a step put on is heard, taken off stays quiet
+turn SELECT 2 10
+wait 100
+expect seq_lane 2
+wait 2000
+peakreset
+tapkey w0
+wait 200
+expect lane_kick 1
+expect peak_db_min -30
+wait 2000
+peakreset
+tapkey w0
+wait 300
+expect lane_kick 0
+expect peak_db_max -60
+shot q_hear.png

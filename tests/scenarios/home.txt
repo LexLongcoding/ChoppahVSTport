@@ -1,0 +1,88 @@
+# CHOPPAH: HOME's parts as an accordion under the waveform (PRD H-001..H-003). With a built-in break SELECT walks
+# PERFORM, SPLIT (MAIN, then B) and GENERATOR; LOOP is available only for pack breaks. HOME advances the same list.
+# ALGORITHM changes the break
+# (SEL + PRESETS: the pattern); SPLIT's B part gives K1-K4 B's own settings, as SEL + K1-K4
+#   app/build/host/choppah_host tests/scenarios/home.txt app/build/scenarios
+wait 2600
+expect page 0
+tap PLAY
+wait 1200
+shot home_perform.png
+turn SELECT -1
+wait 100
+expect page 0
+turn SELECT 1
+wait 100
+expect page 10
+turn K1 1 10
+wait 300
+expect split 1
+shot home_split.png
+turn SELECT 1
+wait 100
+expect page 10
+turn K3 2 10
+wait 200
+expect split 1
+expect split_pitch 2
+shot home_split_b.png
+turn SELECT 1
+wait 300
+expect page 1
+shot home_gen.png
+turn SELECT 1
+wait 100
+expect page 1
+turn SELECT 5
+wait 100
+expect page 1
+turn SELECT -2
+wait 100
+expect page 10
+turn K1 -1 10
+wait 300
+expect split 0
+turn SELECT -1
+wait 100
+expect page 0
+expect brk 0
+turn ALGO 1
+wait 2500
+expect brk 1
+press SEL
+turn PRESET 1
+release SEL
+wait 3500
+expect pattern 1
+expect brk 1
+tap HOME
+wait 100
+expect page 10
+# a split on PERFORM: no waveform on top; the parts' row, then its two halves, each one waveform, as big as they go
+turn K1 1 10
+wait 2500
+tap HOME
+tap HOME
+wait 300
+expect page 0
+expect split 1
+shot home_perform_split.png
+# a key held on a split (no waveform on the screen): its loop view takes the whole area, and nothing draws over it
+key w3 down
+wait 400
+shot home_split_key.png
+wait 37
+shot home_split_key2.png
+key w3 up
+wait 300
+expect split 1
+# a pad held on a split (no waveform on the screen): its picture takes the whole area too, nothing drawn over it
+key b3 down
+wait 400
+shot home_split_pad.png
+wait 37
+shot home_split_pad2.png
+key b3 up
+wait 300
+expect split 1
+shot home_split_pad_back.png

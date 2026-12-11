@@ -1,0 +1,166 @@
+# CHOPPAH: recording on EDIT (docs/PRD_TAKE_EDITOR.md 5, 6.1): the REC item (SESSION's first: SOURCE, MODE, LANES,
+# COUNT-IN), a take counted in and played from MIDI at its velocity and from the panel at full; the velocity edited; an
+# overdub that MERGEs from the panel only (MIDI's note not recorded); a REPLACE overdub of the HITS lane; a punch on a
+# bar (in at its start, out at its end); an overdub's knob turns as MOVES, the playback's own not recorded again.
+#   app/build/host/choppah_host tests/scenarios/record.txt app/build/scenarios
+wait 2600
+tap EDIT
+wait 150
+expect page 4
+turn SELECT -1 10
+wait 50
+expect ed_rec 1
+# Start from known REC settings: BOTH, NEW, ALL, no count-in. COUNT-IN: 1 BAR.
+turn K1 -10 10
+turn K2 -10 10
+turn K3 -10 10
+turn K4 -10 10
+turn K4 1 10
+wait 50
+shot rec_item.png
+tap REC
+wait 50
+tap PLAY
+wait 300
+expect rec_count 1
+expect rec_on 0
+wait 1800
+expect rec_count 0
+expect rec_on 1
+# a MIDI note: slice 1 at velocity 64 (9 of 16); a panel key: slice 4, full
+midi USB 90 30 40
+wait 150
+midi USB 80 30 00
+wait 250
+tapkey w3
+wait 300
+tap REC
+wait 100
+expect rec_on 0
+tap PLAY
+wait 200
+expect rec_nev 4
+# into the take: P1, its first bar, the first hit
+turn SELECT 1 10
+wait 50
+expect ed_rec 0
+tap EDIT
+wait 80
+tap EDIT
+wait 80
+tap EDIT
+wait 80
+expect ed_lvl 3
+turn SELECT 1 10
+wait 80
+expect ed_vel 9
+shot rec_velocity.png
+turn K4 -2 10
+wait 80
+expect ed_vel 7
+turn SELECT 1 10
+wait 80
+expect ed_vel 16
+# back to the REC item: SOURCE PANEL, MODE MERGE, no count-in
+press SEL
+tap EDIT
+tap EDIT
+tap EDIT
+release SEL
+wait 80
+expect ed_lvl 0
+turn SELECT -5 10
+wait 50
+expect ed_rec 1
+turn K1 1 10
+turn K2 1 10
+turn K4 -1 10
+wait 50
+# an overdub from the panel: MIDI's note plays but isn't recorded
+tap PLAY
+wait 300
+tap REC
+wait 50
+expect rec_dub 1
+midi USB 90 34 7F
+wait 100
+midi USB 80 34 00
+wait 100
+tapkey w7
+wait 200
+tap REC
+wait 100
+expect rec_dub 0
+tap PLAY
+wait 200
+expect rec_nev 6
+# REPLACE, the HITS lane only, from the top of the pattern: its hits replaced by one
+turn K2 1 10
+turn K3 2 10
+wait 50
+tap REC
+wait 50
+tap PLAY
+wait 200
+expect rec_dub 1
+tapkey w10
+wait 2300
+tap REC
+wait 100
+tap PLAY
+wait 200
+expect rec_nev 2
+# a punch on bar 2: P1 > PATTERN, bar 2, SEL + REC
+turn K2 -1 10
+turn K3 -2 10
+turn SELECT 1 10
+wait 50
+tap EDIT
+wait 80
+tapkey w1
+wait 50
+expect ed_bar 1
+press SEL
+tap REC
+release SEL
+wait 50
+expect rec_punch 1
+shot rec_punch.png
+tap PLAY
+wait 200
+expect rec_dub 0
+wait 1900
+expect rec_dub 1
+# The punch is recording now: one panel hit goes into bar 2.
+tapkey w13
+wait 2000
+expect rec_dub 0
+expect rec_punch 0
+tap PLAY
+wait 200
+expect rec_nev 4
+# an overdub's moves (MERGE, every lane): a knob turned goes in as MOVES; the playback's own moves played back over
+# another pass aren't recorded again
+tap HOME
+wait 100
+tap PLAY
+wait 200
+tap REC
+wait 50
+expect rec_dub 1
+turn K2 20 20
+wait 300
+tap REC
+wait 100
+tap PLAY
+wait 200
+expect rec_nev 43
+tap PLAY
+wait 200
+tap REC
+wait 2900
+tap REC
+wait 100
+tap PLAY
+wait 200
+expect rec_nev 43

@@ -1,0 +1,79 @@
+# CHOPPAH page guide: SEL + ENV explains the current page without moving through a tour.
+#   app/build/host/choppah_host tests/scenarios/ux_quick_start.txt app/build/scenarios
+wait 2600
+expect page 0
+
+# Open on the current page and keep normal page navigation available.
+press SEL
+tap ENV
+release SEL
+wait 100
+expect guide_page 0
+expect page 0
+shot 01-perform.png
+
+# HOME cycles through the available feature parts while the guide stays open; built-in breaks omit LOOP.
+tap HOME
+wait 100
+expect page 10
+expect guide_page 10
+shot 02-split.png
+tap HOME
+wait 100
+expect page 1
+expect guide_page 1
+shot 03-generator.png
+tap HOME
+wait 100
+expect page 0
+expect guide_page 0
+shot 04-perform-again.png
+
+# Every main page keeps its own guide context.
+tap FX
+wait 100
+expect page 2
+expect guide_page 2
+shot 05-effects.png
+tap GLO
+wait 100
+expect page 3
+expect guide_page 3
+shot 06-global.png
+turn SELECT 1
+wait 100
+expect page 3
+expect guide_page 3
+tap EDIT
+wait 100
+expect page 4
+expect guide_page 4
+shot 07-session-edit.png
+tap LFO
+wait 100
+expect page 5
+expect guide_page 5
+shot 08-mixer.png
+tap SEQ
+wait 100
+expect page 6
+expect guide_page 6
+shot 09-sequencer.png
+tap ENV
+wait 100
+expect page 8
+expect guide_page 8
+shot 10-tap-tempo.png
+tap ARP
+wait 100
+expect page 9
+expect guide_page 9
+shot 11-arp-key-map.png
+
+# Close the guide in place; the current page is not restored to where it opened.
+press SEL
+tap ENV
+release SEL
+wait 100
+expect guide_page -1
+expect page 9

@@ -1,0 +1,113 @@
+# CHOPPAH edit recovery and A/B snapshots. Run with:
+#   ./build.sh --host
+#   app/build/host/choppah_host tests/scenarios/ux_edit_safety.txt app/build/scenarios
+wait 2600
+tap PLAY
+wait 100
+expect playing 1
+
+# SEQ pattern A/B and undo/redo on the kick lane (a pattern's lanes: its recording is the recorder's, ui/rec.c).
+tap SEQ
+wait 100
+turn SELECT 2 10
+wait 100
+expect seq_lane 2
+expect lane_kick 0
+press SEL
+tap LFO
+release SEL
+wait 100
+tapkey w0
+wait 100
+expect lane_kick 1
+press SEL
+tap LFO
+release SEL
+wait 100
+expect playing 1
+expect lane_kick 0
+press SEL
+tap LFO
+release SEL
+wait 100
+expect lane_kick 1
+press SEL
+tap LFO
+release SEL
+wait 100
+expect lane_kick 0
+tapkey w1
+wait 100
+expect lane_kick 2
+press SEL
+tap LFO
+release SEL
+wait 100
+expect lane_kick 1
+press SEL
+tap LFO
+release SEL
+wait 100
+expect lane_kick 2
+tapkey w1
+wait 100
+expect lane_kick 0
+press SEL
+tap SAVE
+release SEL
+wait 100
+expect lane_kick 2
+press SEL
+tap SAVE
+release SEL
+wait 100
+expect lane_kick 0
+
+
+# Master FX slot A/B and undo/redo.
+tap FX
+wait 100
+turn PRESET 1 10
+wait 100
+turn K4 -100 10
+wait 100
+expect fx_mix 0
+press SEL
+tap LFO
+release SEL
+wait 100
+turn K4 25 10
+wait 100
+expect fx_mix 50
+press SEL
+tap LFO
+release SEL
+wait 100
+expect playing 1
+expect fx_mix 0
+press SEL
+tap LFO
+release SEL
+wait 100
+expect fx_mix 50
+turn K4 25 10
+wait 100
+expect fx_mix 100
+press SEL
+tap SAVE
+release SEL
+wait 100
+expect fx_mix 50
+press SEL
+tap SAVE
+release SEL
+wait 100
+expect fx_mix 100
+
+# SAVE persists the recovered state; a reboot must not lose the final A/B side.
+tap SAVE
+wait 300
+reboot
+wait 2600
+expect lane_kick 0
+expect fx_mix 100

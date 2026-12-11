@@ -1,0 +1,40 @@
+# CHOPPAH's build settings (fm1-base's tools/build.py: ./build.sh)
+name = "CHOPPAH"               # the build's files: choppah.fwsc, choppah-X.Y.fwsc
+id_prefix = "FM-1_86"          # package identity: dev FM-1_8600, releases FM-1_86XXYYZZ (PRD Q5: check it is free)
+usb_manufacturer = "CHOPPAH"
+usb_product = "CHOPPAH FM-1"
+ble = true                     # Bluetooth MIDI (PRD A-71): on and off on the GLOBAL page
+ble_stack = "own"              # fm1-base's own stack: nothing of JieLi's, ~40 KB
+ble_central = 3                # GLOBAL's LINK: the FM-1 connects to another CHOPPAH (any Bluetooth MIDI device) beside a
+                               # computer, without pairing (7 Dec 2026)
+ble_midi_time = true          # BLE sender timestamps remove connection batching from clock input
+midi_stamp = true             # USB/TRS timestamp at hardware arrival, not main-loop read time
+bt_audio = false               # Bluetooth audio out: removed 21 Nov 2026 (v1.5) to make room for the split (PRD S-030)
+usb_audio_in = true            # the FM-1 recordable over USB (PRD A-50)
+usb_audio_out = false
+words = "words.tsv"
+include = ["dsp"]
+o2 = ["dsp/*.c"]               # the DSP units, each built separately
+o2_cflags = ["-Oz"]            # minimize DSP code size; the app image was 200 B over the FM-1 slot
+unity_opt = "z"                # the platform, app and UI at -Oz: smaller
+backup = true                  # backup and restore over USB (fm1-base device/backup.c; app.h APP_BACKUP_OBJS): the hub's
+                               # snapshots (choppah.app/hub/snapshots, PRD_PACKS §10.12) and the site's backup page
+backup_ext = "chbk"
+backup_holds = "the settings, the 16 patterns and the pack's LOOP settings, keys and layer"
+boot_pack = true               # the start-up's RAM images stored LZMA-packed: smaller
+emu = ["midi", "port", "data", "backup"]  # the browser emulator (--web): its USB MIDI with SysEx, a port for the hub's
+                               # pages (a pack installed from choppah.app, PRD_PACKS PH-035), the packs kept across
+                               # reloads, and Save backup / Load backup (the same .chbk file as an FM-1's)
+# the site (tools/make_site.py)
+install_app = "site/install_app.js"   # confetti when the install is done
+tagline = "An Amen chopper for the FM-1"
+repo = "https://github.com/profikid/fm1-break-choppah"
+licence = "MPL-2.0"
+credits = "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+# firmware.json (for the firmware hubs: the Firmware Hub, RemoteFM1, M-Flasher)
+author = "Laurens Profittlich"
+description = "CHOPPAH turns the M-VAVE FM-1 into an Amen break chopper. Six classic Amen-family breaks are cut into sixteen slices on the white keys; hold a key to loop it. The black keys are momentary pads for rolls, reverse, freeze, tape stop, gate, filter and dub throws. A live generator rearranges the break, and a four-slot FX chain and a DJ filter sit behind it. The split puts a bar of one break and a bar of another in one loop: latch either bar, or layer a key of each. Packs of your own breaks, loops and one-shots come from choppah.app."
+tags = ["drum-machine", "sampler"]
+install = "https://choppah.app/install/"
+site = "https://choppah.app/"
+screenshot = "docs/img/fmhub-choppah.png"

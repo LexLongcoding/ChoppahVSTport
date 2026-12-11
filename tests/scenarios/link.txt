@@ -1,0 +1,24 @@
+# CHOPPAH: LINK discovery is visual and explicit. The host's generic BLE MIDI stand-in is not a Choppah and must
+# never be connected automatically or offered as a LINK peer. Two physical FM-1s cover request / approval.
+#   app/build/host/choppah_host tests/scenarios/link.txt app/build/scenarios
+wait 2600
+listen
+tap GLO
+wait 100
+turn SELECT 2 10
+wait 100
+expect gpage 5
+expect link 1
+wait 700
+expect link_rows 1
+shot link_found.png
+# Discovery alone must not connect; generic BLE MIDI is not a Choppah.
+expect link_up 0
+expect link_peer 0
+# SEL is the one Link action. It still rejects the generic BLE MIDI stand-in and keeps scanning.
+tap SEL
+wait 100
+expect link_up 0
+expect link_peer 0
+expect link 1
+shot link_not_a_choppah.png

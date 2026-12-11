@@ -1,0 +1,138 @@
+# CHOPPAH: LEVELS opens first with source and master faders; ROUTE shows where each source (BREAK, LOOPS, SHOTS) goes into the chain at
+# its slot (PRESETS: IN AT) and through every slot after it; WET is its share through, the rest goes around; SEND
+# throws it into the chain's DELAY and REVERB; DJ puts it through the DJ filter. MASTER: FX, PADS, CLICK, OUT. The FX
+# page's lines show B L S, the sources through each slot
+#   app/build/host/choppah_host tests/scenarios/route.txt app/build/scenarios
+wait 2600
+tap PLAY
+wait 600
+# a chain: slots 1, 2 and 4 on, 3 bypassed
+tap FX
+wait 200
+press SEL
+tap FX
+release SEL
+tap FX
+press SEL
+tap FX
+release SEL
+tap FX
+tap FX
+press SEL
+tap FX
+release SEL
+wait 300
+# LFO: master and source levels first, then the route accordion
+tap LFO
+wait 400
+expect mpage 0
+shot rt_mixer.png
+turn SELECT 1 10
+wait 200
+expect mpage 1
+expect rt_row 0
+turn SELECT 3 10
+wait 200
+expect rt_row 4
+turn SELECT 1 10
+wait 200
+expect mpage 2
+turn SELECT -1 10
+wait 200
+expect mpage 1
+expect rt_row 4
+turn SELECT -3 10
+wait 200
+expect rt_row 0
+wait 200
+expect rt_row 0
+expect rt_at 0
+expect rt_wet 100
+expect rt_dj 3
+shot rt_route.png
+# LOOPS: in at slot 3, 60 % through, through the DJ filter
+turn SELECT 1 10
+wait 200
+expect rt_row 2
+turn PRESET 2 10
+wait 200
+expect rt_at 2
+press SEL
+turn K2 -20 10
+turn K4 1 10
+release SEL
+wait 300
+expect rt_wet 60
+expect rt_dj 7
+shot rt_loops.png
+# SHOTS: in at slot 5, 30 % through, half thrown into the DELAY and REVERB
+turn SELECT 1 10
+turn PRESET 4 10
+press SEL
+turn K2 -35 10
+turn K3 25 10
+release SEL
+wait 300
+expect rt_row 3
+expect rt_at 4
+expect rt_wet 30
+expect rt_send 50
+shot rt_shots.png
+# the BREAK in at slot 2
+turn SELECT -2 10
+wait 200
+expect rt_row 0
+turn PRESET 1 10
+wait 200
+expect rt_at 1
+# MASTER: OUT -3 dB, FX down; the break still sounds
+turn SELECT 3 10
+wait 200
+expect rt_row 4
+press SEL
+turn K4 -3 10
+turn K1 -10 10
+release SEL
+wait 300
+expect out_db -3
+shot rt_master.png
+tap LFO
+wait 200
+expect mpage 2
+turn K1 5 10
+wait 200
+shot rt_groove.png
+tap LFO
+wait 200
+expect mpage 0
+peakreset
+wait 1500
+expect peak_db_min -30
+# the FX page: B L S on each slot's line
+tap FX
+wait 400
+shot rt_fx.png
+# LFO returns to the levels accordion section
+tap LFO
+wait 300
+expect mpage 0
+tap LFO
+wait 200
+expect mpage 1
+# SAVE and a reboot keep the route
+tap SAVE
+wait 600
+reboot
+wait 2600
+tap PLAY
+wait 300
+tap HOME
+tap LFO
+wait 300
+expect mpage 0
+turn SELECT -9 10
+turn SELECT 2 10
+wait 200
+expect rt_row 2
+expect rt_at 2
+expect rt_wet 60

@@ -1,0 +1,3 @@
+[submodule "plugin/deps/DPF"]
+	path = plugin/deps/DPF
+	url = https://github.com/DISTRHO/DPF.git

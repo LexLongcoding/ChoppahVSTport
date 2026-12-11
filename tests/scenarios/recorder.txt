@@ -1,0 +1,83 @@
+# CHOPPAH: the recorder (docs/PRD.md 8.4). REC armed, PLAY: a take records the slice keys (a tap, a key held looping),
+# a pad, the DJ filter swept, and runs on into pattern 2 when pattern 1's two bars end; REC ends it. Played back it
+# sounds as it was played (tests/recorder.sh compares take.wav and replay.wav), the filter as it was at the take's
+# start though it was moved since; STOP gives the moved filter back. SAVE and a reboot keep it.
+#   app/build/host/choppah_host tests/scenarios/recorder.txt app/build/scenarios
+wait 2600
+turn K2 -10 10
+wait 100
+tap REC
+wait 50
+expect rec_on 0
+wav take.wav
+tap PLAY
+wait 50
+expect rec_on 1
+expect pattern 0
+wait 300
+tapkey w3
+wait 400
+key w8 down
+wait 600
+key w8 up
+wait 200
+key b2 down
+wait 300
+key b2 up
+turn K2 20 20
+wait 700
+expect pattern 1
+expect rec_on 1
+wait 300
+tapkey w5
+wait 1000
+shot rec_recording.png
+tap REC
+wait 100
+expect rec_on 0
+expect pat_bars 2
+expect pat_next_pat 0
+wait 100
+tap PLAY
+wavstop
+wait 3000
+turn K2 -30 10
+wait 100
+expect pattern 0
+expect pat_bars 2
+expect pat_next_pat 1
+tap SEQ
+wait 100
+turn SELECT 5 10
+wait 100
+shot rec_take.png
+turn SELECT 1 10
+wait 100
+shot rec_hits.png
+tap HOME
+wait 100
+wav replay.wav
+tap PLAY
+wait 50
+expect rp_on 1
+expect rp_take 0
+wait 3050
+expect pattern 1
+wait 1100
+tap PLAY
+wavstop
+wait 100
+expect rp_on 0
+expect rp_take -1
+tap SAVE
+wait 300
+reboot
+wait 2600
+expect pattern 1
+press SEL
+turn PRESET -1 10
+release SEL
+wait 100
+expect pat_bars 2
+expect pat_next_pat 1
+expect pat_evs >20

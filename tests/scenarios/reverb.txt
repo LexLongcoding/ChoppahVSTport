@@ -1,0 +1,21 @@
+# CHOPPAH: the reverb in the FX chain (PRESETS to REVERB in a slot): size, tone, pre-delay, its level
+#   app/build/host/choppah_host tests/scenarios/reverb.txt app/build/scenarios
+wait 2600
+tap PLAY
+wait 400
+tap FX
+wait 200
+turn SELECT 3 10
+turn PRESET 8 10
+wait 200
+turn K1 10 10
+turn K4 10 10
+wait 300
+shot rv_page.png
+wav reverb_chain.wav
+peakreset
+wait 2500
+expect peak_db_min -30
+tap PLAY
+wait 2500
+wavstop

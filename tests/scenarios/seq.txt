@@ -1,0 +1,99 @@
+# CHOPPAH: SEQ on a recording (docs/PRD.md 8.4). HITS 1-16 / 17-32: a white key picks a 16th; K1 puts a hit there
+# (a key of a 16th) and picks its slice, turned left past 1 it goes; K2 nudges it; K3 the pattern's QUANT; K4 left
+# deletes it. TAKE: BARS, NEXT, QUANT, VIEW. The drum lanes as ever. PRESETS the pattern (playing: when the one playing
+# ends); SEL + REC clears (on SEQ: the lane; HITS: the key hits). SAVE keeps the patterns.
+#   app/build/host/choppah_host tests/scenarios/seq.txt app/build/scenarios
+wait 2600
+tap SEQ
+wait 300
+shot q_seq.png
+tapkey w0
+turn K1 5 10
+wait 100
+expect pat_step_slice 5
+expect pat_bars 2
+tapkey w4
+turn K1 1 10
+tapkey w8
+turn K1 9 10
+turn K2 2 10
+wait 100
+expect pat_step_slice 9
+tapkey w12
+turn K1 3 10
+wait 100
+shot q_steps.png
+expect pat_evs 8
+tapkey w4
+turn K4 -1 10
+wait 100
+expect pat_step_slice 0
+expect pat_evs 6
+turn K3 4 10
+wait 100
+expect pat_quant 20
+turn SELECT 2 10
+tapkey w0
+tapkey w8
+turn SELECT 1 10
+tapkey w4
+tapkey w12
+turn SELECT 1 10
+tapkey w2
+tapkey w6
+tapkey w10
+tapkey w14
+wait 200
+shot q_drums.png
+tap EDIT
+wait 100
+expect page 4
+expect ed_lvl 0
+# In the session overview K2 selects the playback route; it does not set a one-off pattern link.
+turn K2 1 10
+wait 100
+expect pat_next_pat -1
+shot q_take.png
+tap PLAY
+wait 50
+expect rp_on 1
+wait 2000
+shot q_playing.png
+wait 1000
+expect pattern 0
+press SEL
+turn PRESET 1 10
+release SEL
+wait 100
+shot q_next.png
+wait 3000
+expect pattern 1
+expect rp_on 0
+tap PLAY
+wait 100
+press SEL
+turn PRESET -1 10
+release SEL
+wait 100
+tap SEQ
+wait 100
+turn SELECT 1 10
+wait 100
+expect seq_lane 0
+press SEL
+tap REC
+release SEL
+wait 300
+expect pat_evs 0
+expect pat_bars 2
+shot q_cleared.png
+tap SAVE
+wait 300
+reboot
+wait 3000
+tap SEQ
+wait 300
+expect pattern 0
+expect pat_bars 2
+expect pat_quant 20
+shot q_reboot.png

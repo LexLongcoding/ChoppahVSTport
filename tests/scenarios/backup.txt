@@ -1,0 +1,33 @@
+# CHOPPAH: backup and restore over USB (fm1-base device/backup.c; app.h APP_BACKUP_OBJS; the hub's snapshots,
+# PRD_PACKS §10.12). A backup of a stopped FM-1 saves what isn't saved yet first (the tempo turned, not SAVEd); a restore
+# while playing is refused (STOP FIRST) and changes nothing; stopped, it puts everything back as it was (the tempo);
+# a damaged file changes nothing.
+#   app/build/host/choppah_host tests/scenarios/backup.txt app/build/scenarios
+wait 2600
+tap ENV
+turn K1 20 10
+wait 200
+expect_bpm 179 181
+backup out:snap.chbk
+wait 100
+turn K1 -40 10
+wait 200
+expect_bpm 139 141
+tap PLAY
+wait 300
+restore out:snap.chbk
+expect restore_rc 10
+expect_bpm 139 141
+tap PLAY
+wait 300
+restore out:snap.chbk
+expect restore_rc 0
+wait 300
+expect_bpm 179 181
+shot bk_restored.png
+backup out:bad.chbk
+turn K1 -40 10
+wait 200
+backup_damage out:bad.chbk
+restore out:bad.chbk
+expect_bpm 139 141

@@ -1,0 +1,22 @@
+# CHOPPAH: the header's level meter beside the BPM (with the battery next to it), and the FX page showing the chain's
+# mix (ROUTE's MASTER K1 FX)
+#   app/build/host/choppah_host tests/scenarios/meter.txt app/build/scenarios
+wait 2600
+tap PLAY
+wait 1500
+shot m_meter.png
+tap FX
+wait 1600
+shot m_fx_mix.png
+tap LFO
+tap LFO
+wait 200
+turn SELECT 4 10
+turn K1 -30 10
+wait 1600
+tap FX
+wait 1600
+shot m_fx_mix40.png
+tap PLAY
+wait 3000
+shot m_meter_stopped.png

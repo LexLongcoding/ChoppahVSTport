@@ -1,0 +1,59 @@
+# CHOPPAH: two CHOPPAHs (or a CHOPPAH and a DAW) on one MIDI link, each with CLOCK OUT on. The one that follows sends
+# its clock and its START / STOP on, but never back to the link the clock comes from (no loop), and learns the tempo of
+# a clock that only runs while its host plays within half a beat. Notes from the link play the slices at their
+# velocity; the follower's own keys go back out as notes.
+#   app/build/host/choppah_host tests/scenarios/midi_link.txt app/build/scenarios
+wait 2600
+ble connect
+wait 300
+tap GLO
+wait 100
+# CLOCK IN FOLLOW, CLOCK OUT ON, MIDI TO USB+BT
+turn K1 1 10
+turn K2 1 10
+wait 100
+out
+# the leader starts over USB: a START, then its clock (none before it)
+midi USB FA 00 00
+clock 13 21
+expect playing 1
+expect_bpm 117 121
+expect_no_out USB FA 00 00
+expect_out BLE FA 00 00
+clock 36 21
+expect step >7
+expect step <10
+expect clocks_out >30
+# the clock isn't sent back to USB: MIDI TO USB alone, nothing goes out
+turn K4 1 10
+wait 50
+out
+clock 24 21
+expect_no_out USB F8 00 00
+midi USB FC 00 00
+wait 100
+expect playing 0
+expect_no_out USB FC 00 00
+# MIDI TO both again; a leader over Bluetooth: USB gets our clock, Bluetooth doesn't
+turn K4 -1 10
+wait 50
+out
+midi BLE FA 00 00
+clock 4 21
+expect_out USB FA 00 00
+expect_no_out BLE FA 00 00
+midi BLE FC 00 00
+wait 100
+# notes from the link: slice 5 at velocity 32 (4 of 16), held; a pad
+tap HOME
+wait 100
+midi BLE 90 34 20
+wait 100
+expect key 4
+midi BLE 80 34 00
+midi BLE 90 40 64
+wait 60
+expect pads 1
+midi BLE 80 40 00
+wait 60
+expect pads 0

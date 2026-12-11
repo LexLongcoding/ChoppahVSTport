@@ -1,0 +1,2264 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- CHOPPAH's break manager (PRD S-003): a pack of breaks of your own on the FM-1. tools/site_style.py puts it
+     at breaks/ on the site, with the site's style and header. A sample is made into a break here exactly as the
+     built-in ones are (tools/prep_breaks.py: two bars, levelled to -16 dBFS with a look-ahead limiter, at most 22.05
+     kHz, sixteen slices snapped to the hits, IMA ADPCM); the pack (up to sixteen) is laid out as two banks in the
+     built-in bank's format, bank 1 (the data area, 252 KB) and bank 2 (XDATA1, 92 KB), and written over Web MIDI SysEx
+     (ui/main.c app_sysex: F0 7D 43 48 CMD 7-bit-packed DATA F7, the bank in CMD's bits 4-5). The preview plays the
+     ADPCM decoded again: what the FM-1 will play. The pack is kept in this browser (IndexedDB) and can be exported as
+     one bank file (.chb). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHOPPAH · Your breaks</title>
+<style>/*SITE_CSS*/
+.brk h1 { margin-top: 8px; }
+.brk .lede { color: var(--dim); max-width: 720px; margin: 0 0 28px; }
+.brk section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; margin: 0 0 22px; }
+.brk section.card h2 { margin: 0 0 6px; padding: 0; border: 0; font-size: 22px; }
+.brk .sub { color: var(--dim); margin: 0 0 14px; font-size: 15px; }
+.brk button {
+  font: 600 13px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--hot);
+  background: #2a261d; border: 0; padding: 11px 14px; border-radius: 6px; box-shadow: inset 0 -2px 0 #11100c; cursor: pointer;
+}
+.brk button:hover:not(:disabled) { background: #3a3426; }
+.brk button.go { background: var(--amber); color: #1a1406; }
+.brk button.go:hover:not(:disabled) { background: #ffc44d; }
+.brk button.warn { color: #ffb4a0; }
+.brk button:disabled { opacity: .4; cursor: default; }
+.brk button[aria-pressed="true"], .brk button[aria-pressed="true"]:hover:not(:disabled) { background: var(--amber); color: #1a1406; }
+.brk .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.brk .state { font: 500 14px/1.5 var(--f-mono); color: var(--dim); }
+.brk .state b { color: var(--fg); font-weight: 600; }
+.brk .state .bad { color: #ff9b85; }
+.brk .drop {
+  border: 2px dashed var(--line); border-radius: 10px; padding: 26px; text-align: center; color: var(--dim); cursor: pointer;
+}
+.brk .drop.over, .brk .drop:hover { border-color: var(--amber); color: var(--fg); }
+.brk label.f { display: flex; flex-direction: column; gap: 4px; font: 500 12px/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.brk input[type=text], .brk input[type=number], .brk select {
+  font: 500 15px/1.2 var(--f-mono); color: var(--fg); background: var(--raise); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 10px; min-width: 0;
+}
+.brk input[type=text] { width: 15ch; text-transform: uppercase; }
+.brk input[type=number] { width: 10ch; }
+.brk input[type=range] { width: 180px; accent-color: var(--amber); }
+.brk .wave { position: relative; margin: 14px 0 6px; }
+.brk .stem { margin-top: 10px; } .brk .stem .row { gap: 12px; align-items: center; } .brk .stem .wave { margin: 6px 0 0; }
+.brk #ovBox { margin-top: 22px; padding-top: 6px; border-top: 1px solid var(--line); }
+.brk canvas { display: block; width: 100%; height: 150px; background: #0b0a08; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; }
+.brk .keys { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; margin-top: 6px; }
+.brk .keys button { padding: 8px 0; font-size: 12px; text-transform: none; }
+.brk .keys button.on { background: var(--amber); color: #1a1406; }
+.brk .meter { height: 8px; background: var(--raise); border-radius: 4px; overflow: hidden; flex: 1 1 200px; }
+.brk .meter i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .1s; }
+.brk .facts { font: 500 13px/1.5 var(--f-mono); color: var(--dim); }
+.brk .facts b { color: var(--fg); font-weight: 600; }
+.brk .hint { font-size: 14px; color: var(--faint); }
+.brk .hidden { display: none !important; }
+.brk [role=tab][aria-selected="true"], .brk [role=tab][aria-selected="true"]:hover:not(:disabled) { background: var(--amber); color: #1a1406; }
+.brk input[type=search] { font: 500 15px/1.2 var(--f-mono); color: var(--fg); background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 24ch; }
+.brk #lib h3 { font: 600 13px/1.2 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 16px 0 8px; }
+.brk #lib .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; max-height: 360px; overflow: auto; }
+.brk #lib .grid button { text-align: left; text-transform: none; letter-spacing: 0; font: 600 14px/1.25 var(--f-mono); padding: 9px 10px; }
+.brk #lib .grid button small { display: block; font: 500 12px/1.3 var(--f-mono); color: var(--dim); margin-top: 3px; }
+.brk #lib .grid button[aria-current="true"] { background: var(--amber); color: #1a1406; }
+.brk #lib .grid button[aria-current="true"] small { color: #3a2a06; }
+.brk #zoom { height: 110px; cursor: crosshair; }
+.brk .zoom .facts { margin-top: 6px; }
+.brk .state:empty { display: none; }
+.brk .banks { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; margin: 12px 0; font: 500 13px/1.3 var(--f-mono); color: var(--dim); }
+.brk .banks .meter { flex: none; height: 10px; }
+.brk .banks .meter i.over { background: #ff9b85; }
+.brk ol.plist { list-style: none; margin: 12px 0; padding: 0; counter-reset: p; }
+.brk ol.plist li { counter-increment: p; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font: 500 13px/1.3 var(--f-mono); color: var(--dim); }
+.brk ol.plist li:nth-child(odd) { background: var(--raise); }
+.brk ol.plist li::before { content: counter(p); min-width: 2.2ch; text-align: right; color: var(--faint); font-weight: 600; }
+.brk ol.plist li.cur { outline: 1px solid var(--amber); }
+.brk ol.plist li b { color: var(--fg); font-weight: 600; }
+.brk ol.plist li .bk { font-size: 11px; letter-spacing: .06em; color: var(--faint); }
+.brk ol.plist li input[type=text] { width: 13ch; padding: 5px 8px; font-size: 14px; }
+.brk ol.plist li .grow { flex: 1 1 auto; }
+.brk ol.plist li button { padding: 7px 10px; font-size: 12px; }
+.brk ol.plist:empty::after { content: attr(data-empty); display: block; color: var(--faint); font: 500 14px/1.4 var(--f-sans, inherit); padding: 6px 0; }
+.brk .hubh { font: 600 13px/1.2 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 16px 0 8px; }
+.brk .hubgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }
+.brk .hubgrid button { text-align: left; text-transform: none; letter-spacing: 0; font: 600 14px/1.25 var(--f-mono); padding: 9px 10px; }
+.brk .hubgrid button small { display: block; font: 500 12px/1.3 var(--f-mono); color: var(--dim); margin-top: 3px; }
+.brk #trackLoops li .score { display: inline-block; width: 60px; height: 6px; background: var(--raise); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.brk #trackLoops li .score i { display: block; height: 100%; background: var(--amber); }
+@media (max-width: 700px) { .brk .keys { grid-template-columns: repeat(8, 1fr); } }
+</style>
+</head>
+<body class="brk">
+<!--HEADER-->
+<div class="page">
+<main id="main">
+<h1>Your breaks</h1>
+<p class="lede">Put a pack of breaks of your own on the FM-1, up to sixteen, beside the seven built in. Load a sample,
+hear it chopped into sixteen slices exactly as CHOPPAH will play it, add it to the pack, and send the pack over USB.
+On the FM-1 the pack comes first, in its order: its first break is the one CHOPPAH starts with. Chrome or Edge, on a
+computer.</p>
+
+<section class="card" aria-labelledby="h-dev">
+  <h2 id="h-dev">1. The FM-1</h2>
+  <p class="sub">Plug the FM-1 in by USB with CHOPPAH 1.6 or later running, then connect (1.4 and 1.5 take one break).</p>
+  <div class="row">
+    <button id="connect" class="go">Connect</button>
+    <span class="state" id="devStatus" role="status">Not connected.</span>
+  </div>
+  <div id="devPack" class="hidden">
+    <ol class="plist" id="devList" aria-label="The breaks of your own on the FM-1"></ol>
+    <div class="row">
+      <button id="devFetch">Bring them here</button>
+      <button id="devDelete" class="warn">Delete them from the FM-1</button>
+    </div>
+    <p class="hint">Bring them here puts the FM-1's breaks in the pack below (in place of what is there), to hear,
+    rename, reorder, add to and send again.</p>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="h-load">
+  <h2 id="h-load">2. A sample</h2>
+  <p class="sub">Load a drum loop of your own, or pick one of Cyberworm's Amens from the library. Two bars are used; a one-bar loop is
+  played twice.</p>
+  <div class="row" role="tablist" aria-label="Where the sample comes from">
+    <button role="tab" id="tabFile" aria-selected="true" aria-controls="fileBox">Your own file</button>
+    <button role="tab" id="tabLib" aria-selected="false" aria-controls="libBox">From the library</button>
+    <button role="tab" id="tabHub" aria-selected="false" aria-controls="hubBox" class="hidden">From your hub library</button>
+  </div>
+  <div id="hubBox" role="tabpanel" aria-labelledby="tabHub" class="hidden">
+    <p class="hint">Your samples, the breaks you starred and your packs on the <a href="/hub/library">pack hub</a>.</p>
+    <h3 class="hubh">Your samples</h3><div class="grid hubgrid" id="hubSamples"></div>
+    <h3 class="hubh">Starred breaks</h3><div class="grid hubgrid" id="hubBreaks"></div>
+    <h3 class="hubh">Your packs</h3><div class="grid hubgrid" id="hubPacks"></div>
+    <span class="state" id="hubState" role="status"></span>
+  </div>
+  <div id="libBox" role="tabpanel" aria-labelledby="tabLib" class="hidden">
+    <div class="row"><label class="f">Find<input type="search" id="libFind" placeholder="175, jungle, tape…" spellcheck="false"></label>
+      <button id="libAll" disabled>Add these to the pack</button>
+      <span class="state" id="libState" role="status"></span></div>
+    <div id="lib"></div>
+  </div>
+  <div id="fileBox" role="tabpanel" aria-labelledby="tabFile">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a sample, or drop one here">
+      Drop a sample here, or click to choose one: WAV, AIFF, MP3, FLAC or anything else your browser plays
+      <input type="file" id="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg,.m4a" class="hidden">
+    </div>
+    <div class="row hidden" id="keepRow"><button id="keep">Keep this sample in my hub library</button><span class="state" id="keepState" role="status"></span></div>
+  </div>
+  <div id="track" class="hidden">
+    <h3 class="hubh">Find the loops: the drums for breaks, the rest for the overlay</h3>
+    <p class="sub" id="trackFacts"></p>
+    <div class="row">
+      <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="trackSplit" checked> Split the drums from the rest (Demucs, on choppah.app: signed in)</label>
+      <button id="trackGo" class="go">Find the breaks</button>
+      <div class="meter" aria-hidden="true" style="flex:1"><i id="trackBar"></i></div>
+    </div>
+    <p class="state" id="trackState" role="status"></p>
+    <div id="trackOut" class="hidden">
+      <div class="row">
+        <label class="f">Tempo (BPM)<input type="number" id="trackBpm" min="40" max="300" step="0.01" style="width:8ch"></label>
+        <label class="f">Cut from<select id="trackSrc"><option value="drums">The drums only</option><option value="mix">The whole mix</option></select></label>
+        <button id="trackStop">Stop</button>
+      </div>
+      <ol class="plist" id="trackLoops" aria-label="Loops found in the track"></ol>
+      <div id="splitBox" class="hidden">
+        <h3 class="hubh" id="spTitle">The loop, split in two</h3>
+        <p class="hint">The same bars, two stems: the <b>rest</b> (bass, chords, vocals: what the drums aren't) becomes
+        the pack's overlay, one long loop CHOPPAH 1.7 plays under every break of the pack, on the bars, with its own fader;
+        the <b>drums</b> of those bars are listened to two bars at a time and each different loop is chopped into a break
+        (sixteen slices) to play over it. How long the overlay can be is the FM-1's flash: about 16 bars at 170 BPM in
+        22 kHz, 22 in 16 kHz, 32 in 11 kHz, less with more breaks beside it (the line under the rest says what fits).</p>
+        <div class="row">
+          <label class="f">From bar<select id="spFrom"></select></label>
+          <label class="f">Bars<select id="spBars"><option>1</option><option>2</option><option>4</option><option selected>8</option><option>12</option><option>16</option><option>24</option><option>32</option></select></label>
+          <button id="spBoth" class="go">Hear both</button><button id="spStop">Stop</button>
+        </div>
+        <div class="stem"><div class="row"><b>Drums</b><span class="state" id="spDrumsFacts"></span><button id="spHearD">Hear</button></div>
+          <div class="wave"><canvas id="spDrums" width="1100" height="90" aria-label="The loop's drums: the break, its slices"></canvas></div></div>
+        <div class="stem"><div class="row"><b>The rest</b><span class="state" id="spRestFacts"></span><button id="spHearR">Hear</button></div>
+          <div class="wave"><canvas id="spRest" width="1100" height="90" aria-label="The rest of the loop: the overlay, its bars"></canvas></div></div>
+        <div class="row">
+          <button id="spMake" class="go">The rest as the overlay, its drum loops as breaks</button>
+          <button id="spDrumsOnly">Only the drum loops</button><button id="spRestOnly">Only the overlay</button>
+          <span class="state" id="spState" role="status"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="edit" class="hidden">
+    <div class="row">
+      <label class="f">Name<input type="text" id="name" maxlength="11" spellcheck="false"></label>
+      <label class="f">Bars in the file<select id="bars"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option><option>24</option><option>32</option></select></label>
+      <label class="f">Use bars<select id="start"></select></label>
+      <label class="f">Tempo (BPM)<input type="number" id="bpm" min="40" max="300" step="0.01"></label>
+      <button id="half" title="Half the tempo: the file holds half as many bars" aria-label="Half the tempo">÷2</button>
+      <button id="dbl" title="Double the tempo: the file holds twice as many bars" aria-label="Double the tempo">×2</button>
+      <label class="f">Slices<select id="snap"><option value="1" selected>On the hits</option><option value="0">Even grid</option></select></label>
+      <label class="f">Level<select id="level"><option value="1" selected>As the built-in breaks</option><option value="0">Loudest at full scale</option></select></label>
+    </div>
+    <p class="hint">Under 95 BPM the tempo is doubled when a sample comes in: a two-bar loop at 175 is otherwise taken
+    for one bar at 87.5. ×2 and ÷2 change it (the file then holds twice or half as many bars).</p>
+    <div class="facts" id="facts"></div>
+    <div class="wave"><canvas id="wave" width="1100" height="150" aria-label="Your break: its waveform and slices. Drag a slice's start to move it"></canvas></div>
+    <div class="zoom hidden" id="zoomBox">
+      <div class="facts" id="zoomFacts" role="status"></div>
+      <canvas id="zoom" width="1100" height="110" aria-label="The selected slice start, close up: drag or click to place it"></canvas>
+    </div>
+    <div class="keys" id="keys" aria-label="Its slices"></div>
+    <div class="row">
+      <button id="play" class="go">Play</button>
+      <button id="chop" aria-pressed="false">Chop</button>
+      <button id="resetSlices" disabled>Reset slices</button>
+      <button id="warp" aria-pressed="false" title="Pull each slice's hit onto the grid, stretching the sound between">Warp to the grid</button>
+      <label class="f" style="flex-direction:row;align-items:center;gap:10px">Preview at
+        <input type="range" id="tempo" min="60" max="200" step="1" aria-label="Preview tempo"><b id="tempoV"></b></label>
+    </div>
+    <p class="hint"><b>Placing the slices:</b> drag a slice's start (the amber lines) on the waveform; the close-up below
+    shows the one you picked, 60 ms either side, where a click or a drag places it exactly. ← and → move it 1 ms
+    (Shift: 10 ms), ↑ and ↓ pick the next or the previous one, Esc lets go. Each move plays the slice. The first slice
+    starts at the loop's start and the last ends at its end. Changing the bars, tempo, slices or level starts the
+    slices again; Reset slices does too.</p>
+    <p class="hint"><b>Warp to the grid</b> tightens a loose loop: each slice's start is a warp marker, pulled onto its
+    grid line (the dotted lines; every slice an eighth apart) and the sound between stretched or squeezed to fit,
+    its pitch kept and each hit's attack untouched. Place the slices on the hits first, then warp; you keep moving
+    them on the original, and hear and send the warped break.</p>
+    <p class="hint">Click a slice, or press 1–8 and Q–I, to hear it alone. Chop plays the slices in a new order every
+    bar, the way the generator rearranges a break. The preview repitches with the tempo, as CHOPPAH's SPEED mode.</p>
+    <div class="row">
+      <button id="add" class="go">Add to the pack</button>
+      <span class="state" id="addStatus" role="status"></span>
+    </div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="h-pack">
+  <h2 id="h-pack">3. The pack</h2>
+  <p class="sub">Up to sixteen breaks, in the order they come on the FM-1. The flash holds 344 KB of them in two banks:
+  at 22.05 kHz that is about ten breaks at 170 BPM (a break takes about 5,300 KB ÷ its tempo); a lower quality fits
+  more.</p>
+  <div class="row">
+    <label class="f">Quality<select id="quality">
+      <option value="22050" selected>22.05 kHz, as the built-in breaks</option>
+      <option value="16000">16 kHz: a third more breaks</option>
+      <option value="11025">11.025 kHz: twice as many, duller</option></select></label>
+    <span class="state" id="packState" role="status"></span>
+  </div>
+  <div class="banks" aria-label="Space on the FM-1">
+    <span>Bank 1</span><div class="meter"><i id="m1"></i></div><span id="t1"></span>
+    <span>Bank 2</span><div class="meter"><i id="m2"></i></div><span id="t2"></span>
+  </div>
+  <ol class="plist" id="packList" aria-label="The pack" data-empty="Nothing in the pack yet: add a break above, or a page of the library."></ol>
+  <div id="packView" class="hidden">
+    <div class="facts" id="packFacts"></div>
+    <div class="wave"><canvas id="packWave" width="1100" height="150" aria-label="The break picked in the pack: its waveform and slices"></canvas></div>
+    <div class="keys" id="packKeys" aria-label="Its slices"></div>
+    <div class="row">
+      <button id="packPlay">Play</button>
+      <button id="packChop" aria-pressed="false">Chop</button>
+      <label class="f">Loop<select id="slLoop"><option value="32">2 bars</option><option value="16">1 bar</option><option value="8">½ bar</option><option value="4">¼ bar</option></select></label>
+      <label class="f">From step<input type="number" id="slStart" min="0" max="31" value="0" style="width:5ch"></label>
+      <label class="f">Pitch<input type="number" id="slPitch" min="-24" max="24" value="0" style="width:5ch"></label>
+      <label class="f">Gain dB<input type="number" id="slGain" min="-24" max="12" value="0" style="width:5ch"></label>
+    </div>
+    <p class="hint">How this break loops on the FM-1 (with CHOPPAH 1.7 and up): kept in the pack, shared with it.</p>
+  </div>
+  <div id="ovBox">
+    <h3 class="hubh">The overlay: a loop under the breaks</h3>
+    <p class="hint">One loop, as many bars as the flash holds, that CHOPPAH 1.7 plays under every break of the pack, on the bars, with the tempo,
+    HALF and the tape, and its own fader (MIXER). Here it plays under the previews of steps 2 and 3, in time, as on the FM-1.</p>
+    <div class="row" id="ovNone"><span class="state">No overlay yet: split a loop of a track (step 2), or</span>
+      <button id="ovFile">Use a file…</button></div>
+    <input type="file" id="ovFileIn" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg,.m4a" class="hidden">
+    <div id="ovEd" class="hidden">
+      <div class="facts" id="ovFacts" role="status"></div>
+      <div class="wave"><canvas id="ovWave" width="1100" height="110" aria-label="The overlay: its bars, the part kept lit, where it plays"></canvas></div>
+      <div class="row">
+        <button id="ovSolo">Hear it alone</button>
+        <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="ovUnder" checked> Under the previews</label>
+        <label class="f" style="flex-direction:row;align-items:center;gap:10px">Its level here<input type="range" id="ovMix" min="0" max="100" value="70" aria-label="The overlay's level in the previews"></label>
+      </div>
+      <div class="row">
+        <label class="f">From bar<select id="ovEFrom"></select></label>
+        <label class="f">Bars<select id="ovELen"></select></label>
+        <label class="f">Shift (ms)<input type="number" id="ovEShift" min="-250" max="250" step="1" value="0" style="width:7ch"></label>
+        <label class="f">Gain (dB)<input type="number" id="ovEGain" min="-18" max="12" step="0.5" value="0" style="width:6ch"></label>
+        <label class="f">The loop's seam<select id="ovESeam"><option value="0">A cut</option><option value="10">10 ms fade</option><option value="40">40 ms</option><option value="120">120 ms</option></select></label>
+      </div>
+      <div class="row">
+        <button id="ovSave" class="go" disabled>Keep the changes</button><button id="ovReset" disabled>Undo the changes</button>
+        <button id="ovFile2">Another file…</button><button id="ovDel" class="warn">Take it out</button>
+        <span class="state" id="ovState" role="status"></span>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <button id="send" class="go" disabled>Send the pack to the FM-1</button>
+    <div class="meter" aria-hidden="true"><i id="bar"></i></div>
+  </div>
+  <p class="state" id="sendStatus" role="status"></p>
+  <p class="sub">CHOPPAH must be stopped: writing the flash pauses the sound. The pack replaces the breaks of your own
+  already there. About half a minute for a full pack.</p>
+  <div class="row">
+    <button id="export">Export the pack</button>
+    <button id="import">Import a pack</button>
+    <input type="file" id="importFile" accept=".chpk,.chb" class="hidden">
+    <button id="clear" class="warn">Clear the pack</button>
+  </div>
+  <p class="hint">The pack stays in this browser until you clear it. Export saves it as one file (.chpk: the breaks,
+  their settings, the pack's name, theme and picture) to keep or share; Import reads one back (an older .chb too).</p>
+</section>
+
+<section class="card" aria-labelledby="h-share">
+  <h2 id="h-share">4. The pack's name, look and hub</h2>
+  <p class="sub">A pack carries its name, who made it, a theme for the FM-1's screen and a picture for the
+  <a href="https://choppah.app/hub/">pack hub</a>. Each break keeps how it loops.</p>
+  <div class="row">
+    <label class="f">Name<input type="text" id="pkName" maxlength="16" spellcheck="false" placeholder="MY PACK"></label>
+    <label class="f">Made by<input type="text" id="pkAuthor" maxlength="40" placeholder="your name"></label>
+    <label class="f">Tags<input type="text" id="pkTags" maxlength="120" placeholder="jungle, amen, 170"></label>
+  </div>
+  <label class="f" style="display:block;margin-top:8px">About it<textarea id="pkDesc" rows="2" maxlength="2000" style="width:100%"></textarea></label>
+  <div class="row" style="margin-top:8px">
+    <label class="f">Theme<select id="pkTheme"></select></label>
+    <span id="pkColours" class="row" style="gap:4px"></span>
+  </div>
+  <div class="row" style="margin-top:6px;align-items:center">
+    <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pkPreview" checked> See it on the FM-1's screen as you pick</label>
+    <a href="../emu/" target="choppah-emu" rel="opener">Open the emulator</a>
+    <span class="state" id="pkPrevState" role="status"></span>
+  </div>
+  <p class="hint">The theme shows at once on the emulator (open it in another tab) and on an FM-1 connected above with the
+  newest CHOPPAH: the firmware draws it, so what you see is what the pack will look like. Nothing is saved there; the
+  FM-1 goes back to its own when you untick this, send a pack or restart it.</p>
+  <div class="row" style="margin-top:8px;align-items:flex-start">
+    <canvas id="pkThumb" width="160" height="160" style="width:120px;height:120px;border-radius:8px;border:1px solid var(--line)" aria-label="The pack's picture"></canvas>
+    <div>
+      <div class="row"><button id="pkPic">Use a picture</button><button id="pkPicDrawn">Draw it from the pack</button>
+        <input type="file" id="pkPicFile" accept="image/*" class="hidden"></div>
+      <p class="hint">Without a picture the hub draws one from the pack's name and theme.</p>
+    </div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <span class="state" id="pkOverlay"></span>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="pkUpload" class="go">Save to my library</button>
+    <button id="pkNew">Start a new pack</button>
+    <span class="state" id="pkState" role="status"></span>
+  </div>
+  <p class="hint" id="pkHint">Uploads stay private on the hub until you publish them there.</p>
+</section>
+</main>
+</div>
+
+<script>
+"use strict";
+/* ---------------------------------------------------------------- the break, as tools/prep_breaks.py makes it */
+const RATE = 22050, MAX_LEN = 106496, NSLICES = 16;
+const STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+  107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+  876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428,
+  4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350,
+  22385, 24623, 27086, 29794, 32767];
+const ADJ = [-1, -1, -1, -1, 2, 4, 6, 8];
+const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+
+function loudnessDb(x, rate) {             /* the RMS of 50 ms windows, the quiet ones left out */
+  const w = Math.max(1, Math.floor(rate * 0.05)), win = [];
+  for (let i = 0; i < Math.max(1, x.length - w + 1); i += w) {
+    let e = 0;
+    for (let k = i; k < i + w && k < x.length; k++) e += x[k] * x[k];
+    win.push(e / w);
+  }
+  const mean = win.reduce((a, b) => a + b, 0) / win.length;
+  let loud = win.filter((e) => e > mean * 0.01);
+  if (!loud.length) loud = win;
+  return 10 * Math.log10(Math.max(1e-12, loud.reduce((a, b) => a + b, 0) / loud.length));
+}
+function limit(y, rate, ceiling) {         /* look-ahead (2 ms) limiter, 40 ms release: -> [samples, most gain off] */
+  const n = y.length, la = Math.max(1, Math.floor(rate * 0.002));
+  const req = new Float32Array(n), ahead = new Float32Array(n), held = new Float32Array(n), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) req[i] = y[i] ? Math.min(1, ceiling / Math.abs(y[i])) : 1;
+  const q = new Int32Array(n);
+  let qh = 0, qt = 0;
+  for (let i = n - 1; i >= 0; i--) {
+    while (qt > qh && req[q[qt - 1]] >= req[i]) qt--;
+    q[qt++] = i;
+    while (q[qh] > i + la - 1) qh++;
+    ahead[i] = req[q[qh]];
+  }
+  const rel = 1 - Math.exp(-1 / (rate * 0.04));
+  let env = 1;
+  for (let i = 0; i < n; i++) { env = ahead[i] < env ? ahead[i] : env + (1 - env) * rel; held[i] = env; }
+  let acc = la, most = 1;
+  for (let i = 0; i < n; i++) {
+    acc += held[i] - (i >= la ? held[i - la] : 1);
+    const g = Math.min(acc / la, req[i]);
+    if (g < most) most = g;
+    out[i] = y[i] * g;
+  }
+  return [out, most];
+}
+function level(x, rate, target = -16, ceiling = 0.98) {
+  let g = Math.pow(10, (target - loudnessDb(x, rate)) / 20), out = x;
+  for (let t = 0; t < 5; t++) {
+    const y = new Float32Array(x.length);
+    for (let i = 0; i < x.length; i++) y[i] = x[i] * g;
+    out = limit(y, rate, ceiling)[0];
+    const err = target - loudnessDb(out, rate);
+    if (Math.abs(err) < 0.2) break;
+    g *= Math.pow(10, err / 20);
+  }
+  return out;
+}
+function peakNorm(x) {
+  let p = 1e-9;
+  for (const v of x) p = Math.max(p, Math.abs(v));
+  return x.map((v) => v * 0.98 / p);
+}
+function slicePoints(x, n, hits) {         /* sixteen, moved to the strongest onset within a third of a 16th (2 bars: 32) */
+  const len = x.length;
+  let pts = Array.from({ length: n + 1 }, (_, i) => Math.floor(len * i / n));
+  if (!hits) return pts;
+  const hop = 256, env = [];
+  let prev = 0;
+  for (let i = 0; i < len - hop; i += hop) {
+    let e = 0;
+    for (let k = i; k < i + hop; k++) e += x[k] * x[k];
+    env.push(Math.max(0, e - prev));
+    prev = e;
+  }
+  const reach = Math.floor(Math.floor(len / 32) / 3);
+  for (let i = 1; i < n; i++) {
+    const lo = Math.max(0, Math.floor((pts[i] - reach) / hop)), hi = Math.min(env.length - 1, Math.floor((pts[i] + reach) / hop));
+    if (hi > lo) {
+      let best = lo;
+      for (let j = lo; j <= hi; j++) if (env[j] > env[best]) best = j;
+      pts[i] = best * hop;
+    }
+  }
+  const s = [...new Set(pts)].sort((a, b) => a - b);
+  return s.length === n + 1 ? s : Array.from({ length: n + 1 }, (_, i) => Math.floor(len * i / n));
+}
+function adpcmEncode(x) {
+  let pred = 0, idx = 0;
+  const out = new Uint8Array((x.length + 1) >> 1);
+  for (let i = 0; i < x.length; i++) {
+    const s = clamp(Math.round(x[i] * 32767), -32768, 32767);
+    let d = s - pred, step = STEP[idx], code = 0, diff = step >> 3;
+    if (d < 0) { code = 8; d = -d; }
+    if (d >= step) { code |= 4; d -= step; diff += step; }
+    if (d >= step >> 1) { code |= 2; d -= step >> 1; diff += step >> 1; }
+    if (d >= step >> 2) { code |= 1; diff += step >> 2; }
+    pred = clamp(code & 8 ? pred - diff : pred + diff, -32768, 32767);
+    idx = clamp(idx + ADJ[code & 7], 0, 88);
+    out[i >> 1] |= code << (4 * (i & 1));
+  }
+  return out;
+}
+function adpcmDecode(data, n) {
+  let pred = 0, idx = 0;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const code = (data[i >> 1] >> (4 * (i & 1))) & 15, step = STEP[idx];
+    let diff = step >> 3;
+    if (code & 4) diff += step;
+    if (code & 2) diff += step >> 1;
+    if (code & 1) diff += step >> 2;
+    pred = clamp(code & 8 ? pred - diff : pred + diff, -32768, 32767);
+    idx = clamp(idx + ADJ[code & 7], 0, 88);
+    out[i] = pred / 32768;
+  }
+  return out;
+}
+const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(b) { let c = ~0; for (const v of b) c = CRC[(c ^ v) & 255] ^ (c >>> 8); return (~c) >>> 0; }
+
+/* a bank (app/dsp/brk_bank.h, prep_breaks.py build_bank): header {magic "CHB1", version 1, slots, size, CRC-32},
+   a slot each {name[12], bpm x100, rate, len, data offset, data len, bars, slices, rsv, slice[33]}, then each slot's
+   ADPCM, 4-byte aligned. b: a break {name, bpm, rate, pcm, slices} (its ADPCM made here, or b.data as it is), or a
+   list of them */
+function buildBank(bs) {
+  const list = Array.isArray(bs) ? bs : [bs], n = list.length;
+  const datas = list.map((b) => b.data || adpcmEncode(b.pcm));
+  let size = 168 * n;
+  datas.forEach((d, i) => { size += d.length + (i < n - 1 ? (-d.length & 3) : 0); });
+  const body = new Uint8Array(size), dv = new DataView(body.buffer);
+  let at = 168 * n;
+  list.forEach((b, k) => {
+    const s = 168 * k, d = datas[k], len = b.len || b.pcm.length;
+    for (let i = 0; i < 12; i++) body[s + i] = i < b.name.length ? b.name.charCodeAt(i) & 0x7F : 0;
+    dv.setUint32(s + 12, Math.round(b.bpm * 100), true);
+    dv.setUint32(s + 16, b.rate, true);
+    dv.setUint32(s + 20, len, true);
+    dv.setUint32(s + 24, 16 + at, true);
+    dv.setUint32(s + 28, d.length, true);
+    body[s + 32] = 2; body[s + 33] = b.slices.length - 1;
+    for (let i = 0; i < 33; i++) dv.setUint32(s + 36 + 4 * i, i < b.slices.length ? b.slices[i] : len, true);
+    body.set(d, at);
+    at += d.length + (-d.length & 3);
+  });
+  const img = new Uint8Array(16 + body.length), hv = new DataView(img.buffer);
+  hv.setUint32(0, 0x31424843, true); hv.setUint16(4, 1, true); hv.setUint16(6, n, true);
+  hv.setUint32(8, body.length, true); hv.setUint32(12, crc32(body), true);
+  img.set(body, 16);
+  return img;
+}
+function bankSize(lens) {                /* a bank's bytes for breaks of these sample counts */
+  let size = 16 + 168 * lens.length;
+  lens.forEach((l, i) => { const d = (l + 1) >> 1; size += d + (i < lens.length - 1 ? (-d & 3) : 0); });
+  return size;
+}
+function slotsOf(img, decode = true) {  /* -> the breaks in a bank [{name, bpm, rate, len, slices, data, pcm}], or null */
+  if (img.length < 16) return null;
+  const dv = new DataView(img.buffer, img.byteOffset, img.byteLength);
+  let n = dv.getUint16(6, true);
+  if (dv.getUint32(0, true) !== 0x31424843 || n < 1 || n > 16) return null;
+  if (!decode) n = Math.min(n, Math.floor((img.length - 16) / 168));   /* (the names: as many as were read) */
+  if (n < 1 || img.length < 16 + 168 * n) return null;
+  if (decode && (16 + dv.getUint32(8, true) > img.length ||
+      crc32(img.subarray(16, 16 + dv.getUint32(8, true))) !== dv.getUint32(12, true))) return null;
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const s = 16 + 168 * k, len = dv.getUint32(s + 20, true), off = dv.getUint32(s + 24, true), dl = dv.getUint32(s + 28, true), ns = img[s + 33];
+    let name = "";
+    for (let i = 0; i < 12 && img[s + i]; i++) name += String.fromCharCode(img[s + i]);
+    const slices = [];
+    for (let i = 0; i <= ns && i < 33; i++) slices.push(dv.getUint32(s + 36 + 4 * i, true));
+    const b = { name, bpm: dv.getUint32(s + 12, true) / 100, rate: dv.getUint32(s + 16, true), len, slices, size: 168 + dl };
+    if (decode) {
+      if (off + dl > img.length || len > 2 * dl) return null;
+      b.data = img.slice(off, off + dl);
+      b.pcm = adpcmDecode(b.data, len);
+    }
+    out.push(b);
+  }
+  return out;
+}
+function readBank(img) {                 /* -> its first break {name, bpm, rate, pcm, slices, size}, or null */
+  const all = slotsOf(img);
+  return all ? Object.assign(all[0], { size: img.length }) : null;
+}
+function noAt(img) {                     /* bank 2 (XDATA1): "AT" never at a sector's 0xF06 (the update loader's record):
+                                            the byte there nudged (one ADPCM step, inaudible), the CRC made again */
+  let hit = 0;
+  for (let q = 0xF06; q + 1 < img.length; q += 4096) if (img[q] === 0x41 && img[q + 1] === 0x54) { img[q] ^= 1; hit++; }
+  if (hit) new DataView(img.buffer, img.byteOffset).setUint32(12, crc32(img.subarray(16, 16 + new DataView(img.buffer, img.byteOffset).getUint32(8, true))), true);
+  return img;
+}
+function packLayout(lens, caps) {        /* the pack in order over the banks: -> [breaks in bank 1, in bank 2], or null.
+                                            Bank 1 (the larger) takes as many as fit, bank 2 the rest */
+  for (let k = Math.min(lens.length, 16); k >= 0; k--) {
+    const a = lens.slice(0, k), b = lens.slice(k);
+    if (b.length > 16 || (b.length && caps.length < 2)) continue;
+    if ((!a.length || bankSize(a) <= caps[0]) && (!b.length || bankSize(b) <= caps[1])) return [k, b.length];
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------------- playing a break: slices on a step clock */
+let ctx = null;
+const audio = () => (ctx = ctx || new AudioContext());
+class Player {
+  constructor(keysEl, canvas, onState, view) { this.keys = keysEl; this.canvas = canvas; this.onState = onState; this.view = view; this.b = null; this.on = false; this.chop = false; }
+  set(b) {
+    this.stop();
+    this.b = b;
+    this.buf = audio().createBuffer(1, b.pcm.length, b.rate);
+    this.buf.copyToChannel(b.pcm, 0);
+    this.tempo = b.bpm;
+    this.keys.innerHTML = "";
+    for (let i = 0; i < b.slices.length - 1; i++) {
+      const k = document.createElement("button");
+      k.textContent = i + 1;
+      k.setAttribute("aria-label", "Slice " + (i + 1));
+      k.onclick = () => this.hit(i, audio().currentTime);
+      this.keys.appendChild(k);
+    }
+    this.lit = -1;
+    draw(this.canvas, this.view ? this.view() : b, -1, this.sel === undefined ? -1 : this.sel);
+  }
+  hit(i, t) {                            /* slice i at time t, repitched to the tempo, cut at its end (3 ms fade) */
+    const b = this.b, c = audio(), rate = this.tempo / b.bpm, a = b.slices[i] / b.rate, d = (b.slices[i + 1] - b.slices[i]) / b.rate / rate;
+    const src = c.createBufferSource(), g = c.createGain();
+    src.buffer = this.buf; src.playbackRate.value = rate;
+    src.connect(g); g.connect(c.destination);
+    g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(1, t + Math.max(0, d - 0.003)); g.gain.linearRampToValueAtTime(0, t + d);
+    src.start(t, a); src.stop(t + d + 0.01);
+    if (this.voice) try { this.voice.g.gain.cancelScheduledValues(t); this.voice.g.gain.setValueAtTime(this.voice.g.gain.value, t); this.voice.g.gain.linearRampToValueAtTime(0, t + 0.003); } catch (e) { /* gone */ }
+    this.voice = { g };
+    setTimeout(() => this.light(i), Math.max(0, (t - c.currentTime) * 1000));
+  }
+  light(i) {
+    if (!this.b) return;
+    if (this.lit >= 0 && this.keys.children[this.lit]) this.keys.children[this.lit].classList.remove("on");
+    this.lit = i;
+    if (i >= 0 && this.keys.children[i]) this.keys.children[i].classList.add("on");
+    draw(this.canvas, this.view ? this.view() : this.b, i, this.sel === undefined ? -1 : this.sel);
+  }
+  start() {
+    if (!this.b) return;
+    audio().resume();
+    if (typeof ovSoloStop === "function") ovSoloStop();
+    this.on = true; this.step = 0; this.next = audio().currentTime + 0.06; this.order = [...Array(this.b.slices.length - 1).keys()];
+    this.timer = setInterval(() => this.tick(), 25);
+    this.onState(true);
+  }
+  tick() {                               /* 25 ms ahead of time: the slices due in the next 100 ms */
+    const n = this.b.slices.length - 1, len = 60 / this.tempo * 8 / n;   /* two bars over n slices */
+    while (this.next < audio().currentTime + 0.1) {
+      if (this.step % 8 === 0 && this.chop) this.order = chopOrder(n, this.step % n);
+      if ((this.step * 2) % n === 0 && typeof ovBar === "function") ovBar(this, this.step * 2 / n, this.next, len * n / 2);   /* a bar: the overlay's */
+      this.hit(this.chop ? this.order[this.step % n] : this.step % n, this.next);
+      this.next += len; this.step++;
+    }
+  }
+  stop() { if (this.timer) clearInterval(this.timer); this.timer = 0; this.on = false; this.light(-1); this.onState && this.onState(false); if (typeof ovQuiet === "function") ovQuiet(this); }
+}
+function chopOrder(n, at) {              /* the generator's way: the downbeats kept, the rest rearranged, some repeated */
+  const o = [...Array(n).keys()];
+  for (let i = at; i < at + 8 && i < n; i++) {
+    if (i % 4 === 0) continue;
+    const r = Math.random();
+    o[i] = r < 0.35 ? o[i - 1] : r < 0.8 ? Math.floor(Math.random() * n) : i;
+  }
+  return o;
+}
+function draw(cv, b, lit, sel = -1) {
+  const g = cv.getContext("2d"), W = cv.width, H = cv.height, n = b.pcm.length;
+  g.fillStyle = "#0b0a08"; g.fillRect(0, 0, W, H);
+  if (lit >= 0) { g.fillStyle = "rgba(255,178,26,.16)"; g.fillRect(b.slices[lit] / n * W, 0, (b.slices[lit + 1] - b.slices[lit]) / n * W, H); }
+  if (b.grid) {                          /* warp: the grid the hits land on, and each marker's way to it */
+    const m = b.slices.length - 1;
+    g.fillStyle = "rgba(255,243,211,.35)";
+    for (let i = 1; i < m; i++) {
+      const gx = Math.round(i * W / m), mx = Math.round(b.slices[i] / n * W);
+      for (let y = 0; y < H - 12; y += 6) g.fillRect(gx, y, 1, 3);
+      g.fillRect(Math.min(gx, mx), H - 13, Math.abs(gx - mx) + 1, 2);
+    }
+  }
+  g.fillStyle = "#a39a85";
+  for (let x = 0; x < W; x++) {
+    let p = 0;
+    for (let i = Math.floor(x * n / W); i < Math.floor((x + 1) * n / W); i++) p = Math.max(p, Math.abs(b.pcm[i]));
+    const h = p * (H / 2 - 6);
+    g.fillRect(x, H / 2 - h, 1, 2 * h);
+  }
+  g.font = "600 13px 'IBM Plex Mono', monospace";
+  for (let i = 0; i < b.slices.length - 1; i++) {
+    const x = Math.round(b.slices[i] / n * W);
+    g.fillStyle = i === sel ? "#fff3d3" : "#ffb21a";
+    g.fillRect(x - (i === sel ? 1 : 0), 0, i === sel ? 3 : 1, H);
+    if (i) { g.beginPath(); g.moveTo(x - 6, H); g.lineTo(x + 6, H); g.lineTo(x, H - 9); g.fill(); }   /* a handle */
+    g.fillText(String(i + 1), x + 4, 15);
+  }
+}
+
+/* ---------------------------------------------------------------- a sample in */
+const $ = (id) => document.getElementById(id);
+let src = null, made = null, E = null;   /* E: the source as cut, its markers (the slices placed); made: the bank */
+const player = new Player($("keys"), $("wave"), (on) => { $("play").textContent = on ? "Stop" : "Play"; },
+  () => (E ? { pcm: E.src.pcm, slices: E.marks, grid: warpOn } : made));   /* the source and its markers */
+const packPlayer = new Player($("packKeys"), $("packWave"), (on) => { $("packPlay").textContent = on ? "Stop" : "Play"; });
+
+async function decodeAudio(bytes) {      /* -> {x: mono, rate, dur} */
+  const buf = await audio().decodeAudioData(bytes);
+  const n = buf.length, mono = new Float32Array(n);
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+  return { x: mono, rate: buf.sampleRate, dur: n / buf.sampleRate };
+}
+function guessTempo(s, known) {          /* -> [bars in the file, BPM] */
+  let best = 2, err = 1e9, bpm;          /* the bars that give the most likely tempo (a break: 80..180) */
+  for (const b of [1, 2, 4, 8, 16]) { const t = 240 * b / s.dur, e = t < 80 ? 80 - t : t > 180 ? t - 180 : Math.abs(t - 130) / 100; if (e < err) { err = e; best = b; } }
+  if (known) { best = known.bars; bpm = known.bpm; } else bpm = 240 * best / s.dur;
+  while (bpm < 95 && best * 2 <= 32) { best *= 2; bpm *= 2; }   /* under 95: doubled (a 2-bar loop, not 1 slow one) */
+  return [best, bpm];
+}
+const cleanName = (v) => (v || "MY BREAK").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").slice(0, 11);
+async function makeBreak(s, o) {         /* a sample -> a break {name, bpm, rate, pcm, slices}, as prep_breaks.py makes it.
+                                            o: {name, bpm, bars, startBar, level (true: as the built-in ones), snap} */
+  const barLen = s.rate * 240 / o.bpm;
+  let x;
+  if (o.bars === 1) {                    /* one bar, twice */
+    const one = s.x.subarray(0, Math.min(s.x.length, Math.round(barLen)));
+    x = new Float32Array(one.length * 2); x.set(one); x.set(one, one.length);
+  } else x = s.x.slice(Math.round(o.startBar * barLen), Math.round((o.startBar + 2) * barLen));
+  const want = Math.round(2 * barLen);
+  if (x.length < want - 2) { const y = new Float32Array(want); y.set(x); x = y; }
+  x = o.level ? level(x, s.rate) : peakNorm(x);
+  const rate = Math.min(RATE, Math.floor(MAX_LEN / (2 * 240 / o.bpm)));   /* slow breaks at a lower rate, to fit */
+  const oc = new OfflineAudioContext(1, Math.max(1, Math.round(x.length * rate / s.rate)), rate);
+  const ab = oc.createBuffer(1, x.length, s.rate);
+  ab.copyToChannel(x, 0);
+  const node = oc.createBufferSource(); node.buffer = ab; node.connect(oc.destination); node.start();
+  const pcm = (await oc.startRendering()).getChannelData(0).slice(0, MAX_LEN);
+  return { name: cleanName(o.name), bpm: o.bpm, rate, pcm, slices: slicePoints(pcm, NSLICES, o.snap) };
+}
+
+async function loadFile(f) { return loadAudio(await f.arrayBuffer(), f.name); }
+async function loadAudio(bytes, fname, known) {   /* known: a library break's {name, bpm, bars} */
+  srcSample = null;
+  try {
+    src = await decodeAudio(bytes);
+    $("name").value = known ? known.name : fname.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 ]+/g, " ").trim().toUpperCase().slice(0, 11) || "MY BREAK";
+    const [best, bpm] = guessTempo(src, known);
+    setBars(best);
+    fillStart();
+    $("bpm").value = bpm.toFixed(2);
+    $("edit").classList.remove("hidden");
+    await make();
+  } catch (e) {
+    say($("sendStatus"), "That file can't be read as audio here (" + e.message + ").", true);
+  }
+}
+function setBars(n) {                    /* the bars in the file (an option added if it has none) */
+  const b = $("bars");
+  if (![...b.options].some((o) => +o.value === n)) b.insertAdjacentHTML("beforeend", `<option>${n}</option>`);
+  b.value = String(n);
+}
+function fillStart() {                   /* which two bars: any bar can start them */
+  const bars = +$("bars").value, s = $("start");
+  s.innerHTML = "";
+  for (let b = 0; b < Math.max(1, bars - 1); b++) s.insertAdjacentHTML("beforeend", `<option value="${b}">${bars === 1 ? "1 (twice)" : (b + 1) + "–" + (b + 2)}</option>`);
+}
+function retime(f) {                     /* ×2, ÷2: the tempo, and the bars the file holds with it */
+  if (!src) return;
+  const bars = +$("bars").value * f;
+  if (bars < 1 || bars > 32 || bars !== Math.floor(bars)) return;
+  setBars(bars);
+  $("bpm").value = (+$("bpm").value * f).toFixed(2);
+  fillStart();
+  make();
+}
+
+/* ---------------------------------------------------------------- the library: breaks/ in the repository */
+let lib = null, libShown = [], libBusy = false;
+async function loadLib() {
+  try {
+    lib = await (await fetch("lib/index.json")).json();
+  } catch (e) {
+    $("libState").textContent = "The library can't be read here.";
+    return;
+  }
+  showLib();
+}
+function showLib() {
+  const q = $("libFind").value.trim().toLowerCase(), box = $("lib");
+  box.innerHTML = "";
+  libShown = [];
+  for (const [g, title] of [["amens", "Cyberworm's Amens, royalty-free"]]) {
+    const items = lib.filter((b) => b.group === g && (!q || (b.name + " " + b.record + " " + b.bpm).toLowerCase().includes(q)));
+    if (!items.length) continue;
+    libShown.push(...items);
+    box.insertAdjacentHTML("beforeend", `<h3>${title}</h3>`);
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    for (const b of items) {
+      const k = document.createElement("button");
+      k.innerHTML = `${b.name}<small>${b.bpm} BPM · ${b.bars} bar${b.bars > 1 ? "s" : ""}${b.builtin ? " · built in" : ""}${b.record ? "<br>" + b.record : ""}</small>`;
+      k.onclick = () => pickLib(b, k);
+      grid.appendChild(k);
+    }
+    box.appendChild(grid);
+  }
+  $("libState").textContent = q ? "" : `${lib.length} breaks`;
+  showLibAll();
+}
+function showLibAll() {                  /* the breaks found, all into the pack (as many as it has room for) */
+  const room = 16 - pack.length, n = Math.min(room, libShown.length), b = $("libAll");
+  b.disabled = libBusy || !n;
+  b.textContent = libBusy ? "Adding…" : !room ? "The pack is full" : !libShown.length ? "Add these to the pack" :
+    n < libShown.length ? `Add the first ${n} to the pack` : `Add ${n === 1 ? "it" : "these " + n} to the pack`;
+}
+$("libAll").onclick = async () => {
+  const todo = libShown.slice(0, 16 - pack.length);
+  libBusy = true; showLibAll();
+  let n = 0;
+  for (const b of todo) {
+    $("libState").textContent = `Making ${b.name}… (${n + 1} of ${todo.length})`;
+    try {
+      const s = await decodeAudio(await (await fetch(b.file)).arrayBuffer()), [bars, bpm] = guessTempo(s, b);
+      const k = await makeBreak(s, { name: b.name, bpm, bars, startBar: 0, level: true, snap: true });
+      if (addToPack({ name: k.name, bpm, rate: k.rate, len: k.pcm.length, slices: k.slices, data: adpcmEncode(k.pcm), pcm: k.pcm })) n++;
+    } catch (e) { /* that one left out */ }
+  }
+  libBusy = false;
+  $("libState").textContent = `${n} added to the pack` + (n < todo.length ? ` (${todo.length - n} couldn't be loaded)` : "") + ".";
+  showLibAll();
+};
+async function pickLib(b, k) {
+  document.querySelectorAll("#lib .grid button").forEach((x) => x.removeAttribute("aria-current"));
+  k.setAttribute("aria-current", "true");
+  $("libState").textContent = "Loading " + b.name + "…";
+  try {
+    await loadAudio(await (await fetch(b.file)).arrayBuffer(), b.file, b);
+    $("libState").textContent = b.name + (b.record ? ", " + b.record : "");
+  } catch (e) { $("libState").textContent = b.name + " can't be loaded (" + e.message + ")."; }
+}
+for (const [t, box, other, obox] of [["tabLib", "libBox", "tabFile", "fileBox"], ["tabFile", "fileBox", "tabLib", "libBox"]])
+  $(t).onclick = () => {
+    $(t).setAttribute("aria-selected", "true"); $(other).setAttribute("aria-selected", "false");
+    $(box).classList.remove("hidden"); $(obox).classList.add("hidden");
+  };
+let making = 0;
+async function make() {                  /* the sample -> the break, as prep_breaks.py would make it */
+  if (!src) return;
+  const my = ++making, bpm = +$("bpm").value, bars = +$("bars").value, startBar = +$("start").value || 0;
+  if (!(bpm >= 40 && bpm <= 300)) return;
+  const b = await makeBreak(src, { name: $("name").value, bpm, bars, startBar, level: $("level").value === "1", snap: $("snap").value === "1" });
+  if (my !== making) return;
+  E = { src: { name: b.name, bpm, rate: b.rate, pcm: b.pcm }, marks: b.slices, edited: false };
+  player.sel = -1;
+  $("zoomBox").classList.add("hidden");
+  $("tempo").value = Math.round(bpm); $("tempoV").textContent = Math.round(bpm) + " BPM";
+  player.tempo = bpm;                    /* a new sample (or bars, tempo): its preview at its own tempo, not the last one's */
+  remake();
+}
+function facts() {
+  const img = made.img, m = E.src;
+  $("facts").innerHTML = `<b>${m.name}</b> · ${m.bpm.toFixed(2)} BPM · 2 bars · ${(E.src.pcm.length / m.rate).toFixed(2)} s at ${(m.rate / 1000).toFixed(2)} kHz · ` +
+    `<b>${((img.length - 16) / 1024).toFixed(1)} KB</b>` + (E.edited ? " · slices placed by hand" : "") +
+    (warpOn ? " · warped onto the grid" : "");
+  $("resetSlices").disabled = !E.edited;
+  $("add").disabled = pack.length >= 16;
+}
+function remake() {                      /* the bank from the source and its markers: warped onto the grid, or as cut */
+  const pcm = warpOn ? warp(E.src.pcm, E.marks, E.src.rate) : E.src.pcm;
+  const slices = warpOn ? E.marks.map((_, i) => Math.round(i * pcm.length / NSLICES)) : E.marks;
+  const img = buildBank({ ...E.src, pcm, slices }), was = player.on, tempo = player.tempo;
+  made = readBank(img);                  /* the preview: the ADPCM decoded again, as the FM-1 plays it */
+  made.img = img; made.raw = pcm;        /* (and what it is made from, for a lower quality) */
+  player.set(made);
+  if (tempo) player.tempo = tempo;
+  if (was) player.start();
+  facts();
+}
+
+/* ---------------------------------------------------------------- warp: the hits onto the grid */
+/* Each slice's start (a hit, as placed) is a warp marker: warped, it lands on its grid line (slice i at i/16 of the
+   loop) and the sound up to the next is stretched or squeezed to fit, its pitch kept: the first 8 ms (the attack)
+   as they are, the rest by WSOLA (overlap-added 23 ms grains, each placed where it best continues the last), 2 ms
+   faded out at the end. The loop's length is the same. */
+let warpOn = false;
+const HANN = new Float32Array(512).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / 512));
+function wsola(x, outLen) {
+  const N = 512, Hs = N >> 1, tol = 128;
+  if (x.length < N + 2 * tol || outLen < N) {   /* too short for grains: read faster or slower (a tail: inaudible) */
+    const y = new Float32Array(outLen), r = x.length / Math.max(1, outLen);
+    for (let i = 0; i < outLen; i++) { const p = i * r, k = Math.floor(p), f = p - k; y[i] = (x[k] || 0) * (1 - f) + (x[k + 1] || 0) * f; }
+    return y;
+  }
+  const y = new Float32Array(outLen + N), w = new Float32Array(outLen + N);
+  const frames = Math.ceil((outLen - N) / Hs) + 1, Ha = (x.length - N) / Math.max(1, frames - 1);
+  let prev = 0;
+  for (let k = 0; k < frames; k++) {
+    const o = k * Hs, nominal = Math.round(k * Ha);
+    let best = clamp(nominal, 0, x.length - N);
+    if (k) {
+      const nat = prev + Hs;               /* where the last grain would go on: the best match to it, near nominal */
+      let bc = -Infinity;
+      for (let d = -tol; d <= tol; d += 2) {
+        const p = nominal + d;
+        if (p < 0 || p + N > x.length || nat + Hs > x.length) continue;
+        let c = 0;
+        for (let j = 0; j < Hs; j += 2) c += x[p + j] * x[nat + j];
+        if (c > bc) { bc = c; best = p; }
+      }
+    }
+    for (let j = 0; j < N; j++) { y[o + j] += x[best + j] * HANN[j]; w[o + j] += HANN[j]; }
+    prev = best;
+  }
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) out[i] = w[i] > 1e-3 ? y[i] / w[i] : y[i];
+  return out;
+}
+function warp(x, marks, rate) {
+  const n = marks.length - 1, L = x.length, y = new Float32Array(L);
+  const A = Math.round(rate * 0.008), F = Math.round(rate * 0.002);
+  for (let i = 0; i < n; i++) {
+    const g0 = Math.round(i * L / n), slot = Math.round((i + 1) * L / n) - g0;
+    const seg = x.subarray(marks[i], marks[i + 1]), a = Math.min(A, seg.length, slot);
+    if (seg.length === slot) { y.set(seg, g0); continue; }   /* (already on the grid: as it is) */
+    y.set(seg.subarray(0, a), g0);
+    y.set(wsola(seg.subarray(a), slot - a), g0 + a);
+    for (let j = 0; j < F && j < slot; j++) y[g0 + slot - 1 - j] *= j / F;
+  }
+  return y;
+}
+
+/* ---------------------------------------------------------------- the slices by hand */
+const ZOOM_S = 0.06;                     /* the close-up: 60 ms either side */
+let dragging = 0, zc = 0;                /* dragging: 1 on the waveform, 2 on the close-up; zc: the close-up's middle */
+const sampleAt = (cv, e, a, z) => a + (e.clientX - cv.getBoundingClientRect().left) / cv.getBoundingClientRect().width * z;
+function markerNear(e) {                 /* the start (1..15) within 8 px of the pointer, or -1 */
+  const r = $("wave").getBoundingClientRect(), n = E.src.pcm.length;
+  let best = -1, d = 9;
+  for (let i = 1; i < E.marks.length - 1; i++) {
+    const px = Math.abs(E.marks[i] / n * r.width - (e.clientX - r.left));
+    if (px < d) { d = px; best = i; }
+  }
+  return best;
+}
+function place(i, at) {                  /* start i to sample at, kept 10 ms from its neighbours */
+  const s = E.marks, gap = Math.round(E.src.rate * 0.01);
+  s[i] = clamp(Math.round(at), s[i - 1] + gap, s[i + 1] - gap);
+  E.edited = true;
+  showSel();
+}
+function pick(i) {
+  player.sel = i;
+  zc = E.marks[i];
+  $("zoomBox").classList.toggle("hidden", i < 1);
+  showSel();
+}
+function showSel() {
+  const i = player.sel;
+  draw($("wave"), player.view(), player.lit, i);
+  if (i < 1) return;
+  const s = E.marks, rate = E.src.rate, cv = $("zoom"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  const half = Math.round(rate * ZOOM_S), a = zc - half, z = 2 * half;
+  g.fillStyle = "#0b0a08"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#a39a85"; g.beginPath();
+  for (let x = 0; x < W; x++) {
+    const k = Math.floor(a + x * z / W), v = k >= 0 && k < E.src.pcm.length ? E.src.pcm[k] : 0;
+    x ? g.lineTo(x, H / 2 - v * (H / 2 - 4)) : g.moveTo(x, H / 2 - v * (H / 2 - 4));
+  }
+  g.stroke();
+  g.fillStyle = "#2f2a20"; g.fillRect(0, H / 2, W, 1);
+  for (let j = 1; j < s.length - 1; j++) {
+    const x = (s[j] - a) / z * W;
+    if (x < -2 || x > W + 2) continue;
+    g.fillStyle = j === i ? "#fff3d3" : "#ffb21a";
+    g.fillRect(Math.round(x) - (j === i ? 1 : 0), 0, j === i ? 3 : 1, H);
+  }
+  $("zoomFacts").innerHTML = `Slice <b>${i + 1}</b> starts at <b>${(s[i] / rate * 1000).toFixed(1)} ms</b> · ` +
+    `${((s[i] - s[i - 1]) / rate * 1000).toFixed(0)} ms after slice ${i}'s start · ← → 1 ms (Shift 10) · ↑ ↓ the next · Esc`;
+}
+
+/* ---------------------------------------------------------------- the FM-1 over Web MIDI */
+let midi = null, out = null, inp = null, waiting = null, playing = false;
+/* the FM-1's pack: INFO's version (1: CHOPPAH 1.4-1.5, one break in a bank of 14 sectors; 2: two banks), each bank's
+   room, bytes and breaks, and the breaks' names and sizes */
+let dev = null;
+const CAPS = [63 * 4096, 23 * 4096];     /* (until an FM-1 says: bank 1, the data area; bank 2, XDATA1) */
+let helloWait = null, fwName = "CHOPPAH";
+/* the firmware's own name and version, as it gives it to a screen reader (fm1-reader PROTOCOL.md: HELLO, then BYE so
+   it doesn't go on talking): the port's name can't be trusted. Every FM-1 firmware on Felucca has the same USB ID, and
+   macOS keeps the first name it saw for it, so an FM-1 that once ran X0X may still show as X0X */
+function whoIs(port) {
+  return new Promise((res) => {
+    helloWait = res;
+    port.send([0xF0, 0x7D, 0x53, 0x52, 0x01, 0x01, 0xF7]);
+    setTimeout(() => { if (helloWait === res) { helloWait = null; res(""); } }, 600);
+  }).then((n) => { port.send([0xF0, 0x7D, 0x53, 0x52, 0x02, 0xF7]); return n; });
+}
+function portNote() {                    /* a port named after another firmware: why, and how to rename it */
+  if (/choppah/i.test(out.name)) return "";
+  return `<br><span class="hint">Your computer calls this port “${out.name.replace(/[<>&]/g, "")}”: it keeps the name of a firmware
+  this FM-1 ran before, since the FM-1's firmwares share one USB ID. It is ${fwName} answering, and the name changes
+  nothing. On a Mac, to see CHOPPAH's name: unplug the FM-1, open Audio MIDI Setup, Window › Show MIDI Studio, delete the
+  greyed-out “${out.name.replace(/[<>&]/g, "")}” device, and plug the FM-1 in again.</span>`;
+}
+function pack7(b) {
+  const o = [];
+  for (let i = 0; i < b.length; i += 7) {
+    const g = b.subarray(i, i + 7); let hi = 0;
+    g.forEach((v, j) => { hi |= (v >> 7) << j; });
+    o.push(hi, ...Array.from(g, (v) => v & 0x7F));
+  }
+  return o;
+}
+function unpack7(p) {
+  const o = [];
+  for (let i = 0; i < p.length; i += 8) for (let j = 1; j < 8 && i + j < p.length; j++) o.push(p[i + j] | ((p[i] >> (j - 1)) & 1) << 7);
+  return new Uint8Array(o);
+}
+const u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+function onMsg(e) {
+  const d = e.data;
+  if (d[0] === 0xF0 && d[1] === 0x7D && d[2] === 0x53 && d[3] === 0x52 && d[4] === 1 && helloWait) {
+    let n = "";                           /* the screen reader's HELLO answer: the firmware's name and version */
+    for (let i = 6; i < d.length - 1 && d[i]; i++) n += String.fromCharCode(d[i]);
+    const w = helloWait; helloWait = null; w(n);
+    return;
+  }
+  if (d[0] !== 0xF0 || d[1] !== 0x7D || d[2] !== 0x43 || d[3] !== 0x48) return;
+  if (!inp) inp = e.target;
+  if (waiting && (d[4] & 0x3F) === waiting.cmd) {
+    const r = { code: d[5], data: unpack7(d.subarray(6, d.length - 1)) };
+    if (waiting.ok && !r.code && !waiting.ok(r)) return;   /* a late answer to an earlier try (another offset): not this one's */
+    const w = waiting; waiting = null; w.res(r);
+  }
+}
+function ask(cmd, data = [], ms = 3000, port = out, ok = null) {
+  return new Promise((res, rej) => {
+    waiting = { cmd, res, ok };
+    try { port.send([0xF0, 0x7D, 0x43, 0x48, cmd, ...pack7(Uint8Array.from(data)), 0xF7]); }
+    catch (e) { waiting = null; rej(new Error("no answer")); return; }   /* (the port gone: unplugged, or the FM-1 restarting) */
+    setTimeout(() => { if (waiting && waiting.res === res) { waiting = null; rej(new Error("no answer")); } }, ms);
+  });
+}
+/* a command that must get through. USB MIDI can lose a frame or its answer on the way (and the FM-1 drops a frame it has
+   no room for, counting on the sender to send it again), so a command with no answer is sent again, up to TRIES times.
+   Every command is safe to send twice: BEGIN erases again, DATA writes the same bytes (the flash takes them again),
+   COMMIT the same header, READ, INFO and DELETE change nothing more. DATA and READ answer with their offset (DATA from
+   CHOPPAH 1.6 on), so a late answer to an earlier try can't stand in for the next. If the port goes away (the FM-1
+   restarted), Gone is thrown: the bank is sent again from BEGIN, since the FM-1 forgot what BEGIN made room for */
+const TRIES = 8;
+class Gone extends Error {}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let onRetry = null;                       /* (the send shows its tries) */
+async function must(cmd, data = [], ms = 3000, ok = null) {
+  for (let t = 1; ; t++) {
+    try { return await ask(cmd, data, t > 1 ? Math.max(ms, 3000) : ms, out, ok); }   /* (later tries wait longer) */
+    catch (e) {
+      if (out.state === "disconnected" || !midi.outputs.get(out.id)) { await refind(); throw new Gone("the FM-1 restarted"); }
+      if (t >= TRIES) throw new Error(`no answer from the FM-1 after ${TRIES} tries (is it still on USB, and stopped?)`);
+      if (onRetry) onRetry(t);
+      await sleep(100 * t);
+    }
+  }
+}
+async function refind(wait = 20000) {     /* CHOPPAH's port again, after it went away: up to 20 s for it to come back */
+  const t0 = Date.now();
+  while (Date.now() - t0 < wait) {
+    midi.inputs.forEach((i) => { i.onmidimessage = onMsg; });
+    for (const o of midi.outputs.values()) {
+      if (o.state === "disconnected") continue;
+      try { await ask(1, [], 700, o); out = o; return; } catch (e) { /* not (yet) */ }
+    }
+    await sleep(500);
+  }
+  out = null;
+  throw new Error("the FM-1 went away and didn't come back: plug it in, Connect, and send again");
+}
+const ERR = { 1: "CHOPPAH is playing: stop it (PLAY) and try again.", 2: "The pack doesn't fit.", 3: "The flash could not be written.", 4: "The pack as written doesn't check: send it again." };
+function say(el, t, bad) { el.innerHTML = bad ? `<span class="bad">${t}</span>` : t; }
+
+$("connect").onclick = async () => {
+  try {
+    midi = midi || await navigator.requestMIDIAccess({ sysex: true });
+  } catch (e) {
+    say($("devStatus"), "No MIDI with SysEx here: use Chrome or Edge, and allow it.", true); return;
+  }
+  say($("devStatus"), "Looking for CHOPPAH…");
+  midi.inputs.forEach((i) => { i.onmidimessage = onMsg; });
+  const outs = [...midi.outputs.values()].filter((o) => o.state !== "disconnected");
+  const likely = outs.filter((o) => /choppah|fm-?1/i.test(o.name));
+  for (const o of likely.concat(outs.filter((o) => !likely.includes(o)))) {
+    try { await ask(1, [], 700, o); out = o; break; } catch (e) { /* not CHOPPAH */ }
+  }
+  if (!out) { say($("devStatus"), "No CHOPPAH found. Is it plugged in by USB, running CHOPPAH 1.4 or later?", true); return; }
+  fwName = (await whoIs(out)) || "CHOPPAH";
+  try { await info(); } catch (e) { say($("devStatus"), "CHOPPAH stopped answering (" + e.message + "): Refresh.", true); }
+};
+const word = (d, i) => new DataView(d.buffer, d.byteOffset).getUint32(i, true);
+async function info() {                  /* INFO, then each bank's slot table: the names */
+  const d = (await must(1)).data;
+  playing = !!d[1];
+  dev = d[0] >= 2 && d.length >= 24
+    ? { v: 2, fw: d[0], caps: [word(d, 4), word(d, 16)], sizes: [word(d, 8), word(d, 20)], counts: [d[13], d[14]] }
+    : { v: 1, caps: [word(d, 4)], sizes: [word(d, 8)], counts: [d[2] ? 1 : 0] };
+  dev.breaks = [];
+  for (let k = 0; k < dev.caps.length; k++) {
+    if (!dev.counts[k]) continue;
+    const head = slotsOf(await readFrom(k, Math.min(dev.sizes[k], 16 + 168 * dev.counts[k]), "the names"), false);
+    if (head) head.forEach((b) => dev.breaks.push({ ...b, bank: k }));
+  }
+  const n = dev.breaks.length;
+  say($("devStatus"), `<b>${fwName}</b> connected · ${playing ? "playing" : "stopped"} · ` +
+    (n ? `${n} break${n > 1 ? "s" : ""} of your own on it, break 1 is <b>${dev.breaks[0].name}</b>` : "no breaks of your own on it yet") +
+    (dev.v < 2 ? `<br><span class="hint">This CHOPPAH takes one break of your own: the pack's first is sent. Update to
+    CHOPPAH 1.6 or later for a pack.</span>` : "") + portNote());
+  $("connect").textContent = "Refresh";
+  $("devList").innerHTML = dev.breaks.map((b) => `<li><b>${esc(b.name)}</b><span>${b.bpm.toFixed(2)} BPM · ` +
+    `${(b.len / b.rate).toFixed(2)} s at ${(b.rate / 1000).toFixed(2)} kHz · ${(b.size / 1024).toFixed(1)} KB</span>` +
+    (dev.v >= 2 ? `<span class="bk">BANK ${b.bank + 1}</span>` : "") + "</li>").join("");
+  $("devPack").classList.toggle("hidden", !n);
+  refresh(false);
+  if (typeof themePreview === "function") themePreview();   /* (the theme on it too, when it can) */
+}
+async function readFrom(k, size, what) { /* bank k's first size bytes */
+  const img = new Uint8Array(size);
+  for (let off = 0; off < size; off += 256) {
+    const n = Math.min(256, size - off), r = await must(5 | k << 4, [...u32(off), ...u32(n)], 3000, (a) => a.data.length >= 4 && word(a.data, 0) === off);
+    if (r.code) throw new Error("read " + r.code);
+    img.set(r.data.subarray(4, 4 + n), off);
+    if (size > 4096) say($("devStatus"), `Reading ${what} on the FM-1… ${Math.round(100 * (off + n) / size)}%`);
+  }
+  return img;
+}
+const esc = (t) => String(t).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
+
+/* ---------------------------------------------------------------- the pack */
+/* each break: {name, bpm, rate, len, slices, data (its ADPCM at rate), pcm (what it is made from)}; at a lower
+   quality it is made again from pcm, resampled (the slices with it), and kept as q */
+let pack = [], cur = -1, quality = 22050, saving = 0;
+const lenAt = (e, q) => q >= e.rate ? e.len : Math.max(1, Math.round(e.len * q / e.rate));
+async function atQuality(e, q) {
+  if (q >= e.rate) return e;
+  if (e.q && e.q.rate === q) return e.q;
+  const n = lenAt(e, q), oc = new OfflineAudioContext(1, n, q), ab = oc.createBuffer(1, e.pcm.length, e.rate);
+  ab.copyToChannel(e.pcm, 0);
+  const node = oc.createBufferSource(); node.buffer = ab; node.connect(oc.destination); node.start();
+  const pcm = (await oc.startRendering()).getChannelData(0).slice(0, n);
+  const slices = e.slices.map((v, i) => i === e.slices.length - 1 ? n : Math.min(n - 1, Math.round(v * n / e.len)));
+  e.q = { name: e.name, bpm: e.bpm, rate: q, len: n, slices, data: adpcmEncode(pcm) };
+  return e.q;
+}
+function layout() {                      /* -> {k, m} breaks in bank 1 and 2, or null; and the bytes */
+  const lens = pack.map((e) => lenAt(e, quality)), caps = dev ? dev.caps : CAPS;
+  if (dev && dev.v < 2) return lens.length && bankSize(lens.slice(0, 1)) <= caps[0] ? { k: 1, m: 0, lens } : null;
+  const l = packLayout(lens, caps);
+  return l ? { k: l[0], m: l[1], lens } : null;
+}
+function refresh(store = true) {         /* the list, the meters, the send button; kept in this browser */
+  const caps = dev ? dev.caps : CAPS, L = layout(), lens = pack.map((e) => lenAt(e, quality));
+  const used = L ? [L.k ? bankSize(lens.slice(0, L.k)) : 0, L.m ? bankSize(lens.slice(L.k)) : 0] : null;
+  const total = lens.length ? bankSize(lens) : 0, room = caps.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < 2; k++) {
+    const m = $("m" + (k + 1)), t = $("t" + (k + 1));
+    if (k >= caps.length) { m.style.width = "0"; t.textContent = "not on this CHOPPAH"; continue; }
+    const u = used ? used[k] : Math.min(caps[k], k ? Math.max(0, total - caps[0]) : total);
+    m.style.width = (100 * Math.min(1, u / caps[k])).toFixed(1) + "%";
+    m.classList.toggle("over", !L && pack.length > 0);
+    t.textContent = `${(u / 1024).toFixed(0)} of ${(caps[k] / 1024).toFixed(0)} KB`;
+  }
+  const n = pack.length;
+  say($("packState"), !n ? "" : L ? `${n} break${n > 1 ? "s" : ""} · ${(total / 1024).toFixed(0)} KB` +
+    (dev && dev.v < 2 && n > 1 ? " · this CHOPPAH takes the first" : "")
+    : n > 16 ? "Sixteen breaks at most." : `It doesn't fit: about ${Math.max(1, Math.ceil((total - room) / 1024))} KB too much. Take a break out, or lower the quality.`, !L && n);
+  const li = $("packList");
+  li.innerHTML = "";
+  pack.forEach((e, i) => {
+    const el = document.createElement("li"), l = lenAt(e, quality);
+    if (i === cur) el.className = "cur";
+    el.innerHTML = `<input type="text" maxlength="11" spellcheck="false" aria-label="Break ${i + 1}'s name" value="${esc(e.name)}">` +
+      `<span class="grow">${e.bpm.toFixed(2)} BPM · ${((168 + ((l + 1) >> 1)) / 1024).toFixed(1)} KB</span>` +
+      (L && (!dev || dev.v >= 2) ? `<span class="bk">BANK ${i < L.k ? 1 : 2}</span>` : "") +
+      `<button data-a="hear" aria-label="Hear ${esc(e.name)}">Hear</button><button data-a="up" aria-label="Move ${esc(e.name)} up"${i ? "" : " disabled"}>↑</button>` +
+      `<button data-a="down" aria-label="Move ${esc(e.name)} down"${i < n - 1 ? "" : " disabled"}>↓</button><button data-a="out" class="warn" aria-label="Take ${esc(e.name)} out">✕</button>`;
+    el.querySelector("input").onchange = (ev) => { e.name = cleanName(ev.target.value); ev.target.value = e.name; if (e.q) e.q.name = e.name; refresh(); };
+    el.querySelectorAll("button").forEach((bt) => { bt.onclick = () => packDo(bt.dataset.a, i); });
+    li.appendChild(el);
+  });
+  $("send").disabled = !(out && dev && L && n);
+  $("export").disabled = $("clear").disabled = !n;
+  $("add").disabled = n >= 16;
+  showLibAll();
+  if (store) { clearTimeout(saving); saving = setTimeout(keep, 300); }
+}
+async function packDo(a, i) {
+  if (a === "hear") return packPick(i, true);
+  if (a === "out") { pack.splice(i, 1); if (cur === i) { cur = -1; packPlayer.stop(); $("packView").classList.add("hidden"); } else if (cur > i) cur--; }
+  else {
+    const j = a === "up" ? i - 1 : i + 1;
+    [pack[i], pack[j]] = [pack[j], pack[i]];
+    if (cur === i) cur = j; else if (cur === j) cur = i;
+  }
+  refresh();
+}
+async function packPick(i, play) {       /* a break of the pack, heard as the FM-1 will play it at this quality */
+  cur = i; refresh(false);
+  const e = pack[i], b = await atQuality(e, quality);
+  packPlayer.set({ name: b.name, bpm: b.bpm, rate: b.rate, slices: b.slices, pcm: adpcmDecode(b.data, b.len) });
+  $("packFacts").innerHTML = `Break <b>${i + 1}</b> of the pack: <b>${esc(b.name)}</b> · ${b.bpm.toFixed(2)} BPM · ${(b.len / b.rate).toFixed(2)} s at ${(b.rate / 1000).toFixed(2)} kHz`;
+  $("packView").classList.remove("hidden");
+  if (play) { audio().resume(); packPlayer.start(); }
+}
+let srcSample = null;                    /* the hub library sample the audio here came from (its id), or null: the
+                                            breaks made from it remember it, so the sample knows its packs */
+function addToPack(e) {
+  if (pack.length >= 16) return false;
+  if (srcSample && !("sample" in e)) e.sample = srcSample;
+  pack.push(e);
+  refresh();
+  return true;
+}
+/* kept in this browser: IndexedDB (a store of its own, "choppah"), the pack and its quality */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("choppah", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function keep() {
+  try {
+    const db = await idb();
+    db.transaction("kv", "readwrite").objectStore("kv").put({ quality, pack: pack.map(({ q, ...e }) => e) }, "pack");
+  } catch (e) { /* private window: the pack lasts as long as the page */ }
+}
+async function restore() {
+  try {
+    const db = await idb(), v = await new Promise((res) => { const q = db.transaction("kv").objectStore("kv").get("pack"); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+    if (v && Array.isArray(v.pack)) { pack = v.pack.slice(0, 16); quality = +v.quality || 22050; $("quality").value = String(quality); }
+  } catch (e) { /* nothing kept */ }
+  refresh(false);
+}
+
+$("add").onclick = () => {
+  if (!made) return;
+  const ok = addToPack({ name: made.name, bpm: made.bpm, rate: made.rate, len: made.pcm.length, slices: made.slices.slice(),
+    data: made.img.slice(16 + 168), pcm: made.raw });
+  say($("addStatus"), ok ? `<b>${esc(made.name)}</b> is break ${pack.length} of the pack.` : "The pack has sixteen: take one out first.", !ok);
+};
+$("quality").onchange = (e) => { quality = +e.target.value; refresh(); if (cur >= 0) packPick(cur, packPlayer.on); };
+$("packPlay").onclick = () => { audio().resume(); packPlayer.on ? packPlayer.stop() : packPlayer.start(); };
+$("packChop").onclick = (e) => { packPlayer.chop = !packPlayer.chop; e.target.setAttribute("aria-pressed", packPlayer.chop); };
+$("packWave").onclick = (e) => { if (packPlayer.b) { audio().resume(); hitAt($("packWave"), packPlayer, e); } };
+$("clear").onclick = () => {
+  if (!confirm("Clear the pack in this browser? What is on the FM-1 stays.")) return;
+  pack = []; cur = -1; packPlayer.stop(); $("packView").classList.add("hidden"); refresh();
+};
+$("export").onclick = async () => {
+  const img = buildBank(await Promise.all(pack.map((e) => atQuality(e, quality))));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([img], { type: "application/octet-stream" }));
+  a.download = "choppah-pack.chb"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$("import").onclick = () => $("importFile").click();
+$("importFile").onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  const all = slotsOf(new Uint8Array(await f.arrayBuffer()));
+  if (!all) { say($("packState"), "That file isn't a CHOPPAH pack (.chb).", true); return; }
+  let n = 0;
+  for (const b of all) if (addToPack({ name: b.name, bpm: b.bpm, rate: b.rate, len: b.len, slices: b.slices, data: b.data, pcm: b.pcm })) n++;
+  say($("addStatus"), `${n} of ${all.length} break${all.length > 1 ? "s" : ""} from ${esc(f.name)} added to the pack.`, n < all.length);
+};
+
+$("send").onclick = async () => {
+  const st = $("sendStatus"), bar = $("bar"), L = layout();
+  if (!L) return;
+  $("send").disabled = true;
+  try {
+    packPlayer.stop(); player.stop();
+    say(st, "Making the pack…");
+    const bs = await Promise.all(pack.slice(0, L.k + L.m).map((e) => atQuality(e, quality)));
+    if (dev.fw >= 3 && window.packPull) await window.packPull(st);   /* CHOPPAH 1.7: the LOOP settings edited on it, kept first */
+    const imgs = dev.fw >= 3 && window.packImages ? window.packImages(bs, L)   /* 1.7: the pack's chunks too (v2) */
+      : [L.k ? buildBank(bs.slice(0, L.k)) : null, L.m ? noAt(buildBank(bs.slice(L.k))) : null];
+    const total = imgs.reduce((a, m) => a + (m ? m.length : 0), 0);
+    let sent = 0, note = "";
+    const name = packNameOf(imgs.find((m) => m));
+    onRetry = (t) => { note = ` · a frame lost on the way, sent again (${t})`; };
+    for (let k = 0; k < dev.caps.length; k++) {
+      const img = imgs[k], b = k << 4;
+      if (!img) {                        /* a bank the pack doesn't need: emptied */
+        if (dev.counts[k]) await sendBank(k, null);
+        continue;
+      }
+      await sendBank(k, img, (off, again) => {
+        const p = (sent + off) / total;
+        bar.style.width = (100 * p).toFixed(1) + "%";
+        say(st, `Sending bank ${k + 1}${again ? ` again (try ${again})` : ""}… ${Math.round(100 * p)}%${note}`);
+      }, { total, before: sent, name });
+      sent += img.length;
+    }
+    bar.style.width = "100%";
+    await info();
+    if (dev.counts[0] !== L.k || (dev.counts[1] || 0) !== L.m) throw new Error("the FM-1 lists " + dev.breaks.length + " of them");
+    const n = L.k + L.m;
+    say(st, `The pack is on the FM-1: ${n} break${n > 1 ? "s" : ""}, first in the list, and <b>${esc(bs[0].name)}</b> the one CHOPPAH starts with.`);
+  } catch (e) {
+    say(st, "Not sent: " + e.message, true);
+  }
+  onRetry = null;
+  refresh(false);
+};
+/* bank k written whole (img: the bank image) or emptied (null). The FM-1 checks the whole bank's CRC-32 when the header
+   comes (COMMIT), so a bank either arrives exactly as sent or doesn't count: when it doesn't check, or the FM-1
+   restarted on the way, the bank is sent again from BEGIN (which erases it), up to three times */
+/* BEGIN: the size, then (at) the pack's bytes in all, those before this bank and its name (16), for the FM-1's upload
+   screen (1.7.1; older firmware reads the size alone). As fm1link.js beginOf / packName */
+function beginOf(img, at) {
+  const d = u32(img.length);
+  if (!at) return d;
+  const nm = String(at.name || "").replace(/[^\x20-\x7E]/g, "?").slice(0, 16);
+  return [...d, ...u32(at.total || img.length), ...u32(at.before || 0), ...Array.from({ length: 16 }, (_, i) => (i < nm.length ? nm.charCodeAt(i) : 0))];
+}
+function packNameOf(img) {             /* a v2 bank's PACK name, else its first break's */
+  if (!img || img.length < 16 + 168) return "";
+  const v = new DataView(img.buffer, img.byteOffset, img.byteLength), n = v.getUint16(6, true), txt = (a, b) => {
+    let s = ""; for (let i = a; i < b && img[i]; i++) s += String.fromCharCode(img[i]); return s.trim(); };
+  if (v.getUint16(4, true) === 2) {
+    let at = 16 + 168 * n;
+    const nch = at + 4 <= img.length ? v.getUint32(at, true) : 0; at += 4;
+    for (let i = 0; i < nch && at + 8 <= img.length; i++) {
+      const len = v.getUint32(at + 4, true);
+      if (txt(at, at + 4) === "PACK" && at + 8 + 32 <= img.length) { const nm = txt(at + 24, at + 40); if (nm) return nm; }
+      at += 8 + len + (-len & 3);
+    }
+  }
+  return txt(16, 28);
+}
+const CHUNK = 448;                       /* DATA's bytes a frame: 521 bytes on the wire, well inside what the FM-1's
+                                            USB buffer always takes (594; 512 a frame was exactly that) */
+async function sendBank(k, img, shown = () => {}, at = null) {
+  const b = k << 4, fail = (r) => { throw new Error(ERR[r.code] || "code " + r.code); };
+  for (let again = 0; ; again++) {
+    try {
+      if (!img) { const r = await must(6 | b, [], 8000); if (r.code) fail(r); return; }
+      shown(0, again);
+      let r = await must(2 | b, beginOf(img, at), 20000);   /* the bank erased first: a moment */
+      if (r.code) fail(r);
+      for (let off = 16; off < img.length; off += CHUNK) {
+        r = await must(3 | b, [...u32(off), ...img.subarray(off, off + CHUNK)], 1000,
+          (a) => a.data.length < 4 || word(a.data, 0) === off);   /* (before 1.6 DATA's answer has no offset) */
+        if (r.code === 2 && again < 2) throw new Gone("out of place");   /* (the FM-1 lost BEGIN's room) */
+        if (r.code) fail(r);
+        shown(off, again);
+      }
+      r = await must(4 | b, img.subarray(0, 16), 8000);  /* the header last: the bank counts once it checks */
+      if ((r.code === 4 || r.code === 3) && again < 2) throw new Gone("doesn't check");
+      if (r.code) fail(r);
+      return;
+    } catch (e) {
+      if (!(e instanceof Gone) || again >= 2) throw e;
+      await sleep(300);
+    }
+  }
+}
+$("devDelete").onclick = async () => {
+  if (!confirm("Delete your breaks from the FM-1? The seven built-in breaks stay, and so does the pack here.")) return;
+  try {
+    for (let k = 0; k < dev.caps.length; k++)
+      if (dev.counts[k]) await sendBank(k, null);
+    say($("sendStatus"), "Your breaks are deleted from the FM-1.");
+    await info();
+  } catch (e) { say($("sendStatus"), "Not deleted: " + e.message, true); }
+};
+$("devFetch").onclick = async () => {
+  if (pack.length && !confirm("Put the FM-1's breaks in the pack here, in place of the " + pack.length + " in it?")) return;
+  try {
+    const got = [];
+    for (let k = 0; k < dev.caps.length; k++) {
+      if (!dev.counts[k]) continue;
+      const all = slotsOf(await readFrom(k, dev.sizes[k], "bank " + (k + 1)));
+      if (!all) throw new Error("bank " + (k + 1) + " doesn't check");
+      got.push(...all);
+    }
+    pack = got.map((b) => ({ name: b.name, bpm: b.bpm, rate: b.rate, len: b.len, slices: b.slices, data: b.data, pcm: b.pcm }));
+    cur = -1; packPlayer.stop(); $("packView").classList.add("hidden");
+    refresh();
+    await info();
+    say($("sendStatus"), `The FM-1's ${pack.length} break${pack.length > 1 ? "s are" : " is"} in the pack.`);
+  } catch (e) { say($("sendStatus"), "Not read: " + e.message, true); }
+};
+
+/* ---------------------------------------------------------------- the controls */
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } };
+$("file").onchange = (e) => e.target.files[0] && loadFile(e.target.files[0]);
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); };
+$("half").onclick = () => retime(0.5);
+$("dbl").onclick = () => retime(2);
+$("libFind").oninput = () => lib && showLib();
+loadLib();
+$("bars").onchange = () => { fillStart(); $("bpm").value = (240 * +$("bars").value / src.dur).toFixed(2); make(); };
+for (const id of ["start", "bpm", "snap", "level"]) $(id).onchange = make;
+$("play").onclick = () => { audio().resume(); player.on ? player.stop() : player.start(); };
+$("chop").onclick = (e) => { player.chop = !player.chop; e.target.setAttribute("aria-pressed", player.chop); };
+$("tempo").oninput = (e) => { player.tempo = +e.target.value; $("tempoV").textContent = e.target.value + " BPM"; };
+const wave = $("wave"), zoom = $("zoom");
+function hitAt(cv, p, e) {
+  const r = cv.getBoundingClientRect(), at = (e.clientX - r.left) / r.width * p.b.pcm.length;
+  let i = 0;
+  while (i < p.b.slices.length - 2 && p.b.slices[i + 1] <= at) i++;
+  p.hit(i, audio().currentTime);
+}
+wave.onpointerdown = (e) => {
+  if (!made) return;
+  audio().resume();
+  const m = markerNear(e);
+  if (m > 0) { pick(m); dragging = 1; wave.setPointerCapture(e.pointerId); return; }
+  hitAt(wave, player, e);
+};
+wave.onpointermove = (e) => {
+  if (!made) return;
+  if (dragging !== 1) { wave.style.cursor = markerNear(e) > 0 ? "ew-resize" : "pointer"; return; }
+  place(player.sel, sampleAt(wave, e, 0, E.src.pcm.length));
+  zc = E.marks[player.sel];
+};
+zoom.onpointerdown = (e) => {
+  if (!made || player.sel < 1) return;
+  audio().resume();
+  dragging = 2; zoom.setPointerCapture(e.pointerId);
+  const half = Math.round(E.src.rate * ZOOM_S);
+  place(player.sel, sampleAt(zoom, e, zc - half, 2 * half));
+};
+zoom.onpointermove = (e) => {
+  if (dragging !== 2) return;
+  const half = Math.round(E.src.rate * ZOOM_S);
+  place(player.sel, sampleAt(zoom, e, zc - half, 2 * half));
+};
+const letGo = () => {                    /* a move done: the bank again, the slice heard, the close-up on it */
+  if (!dragging) return;
+  dragging = 0;
+  zc = E.marks[player.sel];
+  remake(); showSel();
+  player.hit(player.sel, audio().currentTime);
+};
+wave.onpointerup = wave.onpointercancel = zoom.onpointerup = zoom.onpointercancel = letGo;
+$("warp").onclick = (e) => {
+  warpOn = !warpOn;
+  e.target.setAttribute("aria-pressed", warpOn);
+  if (E) { remake(); showSel(); }
+};
+$("resetSlices").onclick = () => {
+  const s = slicePoints(E.src.pcm, NSLICES, $("snap").value === "1");
+  s.forEach((v, i) => { E.marks[i] = v; });
+  E.edited = false;
+  pick(-1); remake();
+};
+$("name").onchange = () => {             /* the name alone: the slices stay as placed */
+  if (!made) return;
+  E.src.name = cleanName($("name").value);
+  made.name = E.src.name;
+  remake();
+};
+const KEYS = "12345678qwertyui";
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea") || (e.repeat && !/^Arrow/.test(e.key)) || e.metaKey || e.ctrlKey) return;
+  if (made && player.sel > 0 && /^Arrow|^Escape$/.test(e.key)) {   /* the selected start: nudge, pick, let go */
+    e.preventDefault();
+    if (e.key === "Escape") { pick(-1); return; }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      pick(clamp(player.sel + (e.key === "ArrowUp" ? 1 : -1), 1, E.marks.length - 2));
+      return;
+    }
+    place(player.sel, E.marks[player.sel] + (e.key === "ArrowRight" ? 1 : -1) * E.src.rate * (e.shiftKey ? 0.01 : 0.001));
+    zc = E.marks[player.sel]; remake(); showSel();
+    audio().resume(); player.hit(player.sel, audio().currentTime);
+    return;
+  }
+  const i = KEYS.indexOf(e.key.toLowerCase());
+  if (i >= 0 && player.b) { audio().resume(); player.hit(i, audio().currentTime); }
+  if (e.key === " " && player.b) { e.preventDefault(); $("play").click(); }
+});
+if (!navigator.requestMIDIAccess) say($("devStatus"), "This browser has no Web MIDI: use Chrome or Edge to send the pack. You can still make one, hear it and export it.", true);
+restore();
+</script>
+<script type="module">
+/* the pack file (.chpk, app/site/chpk.js, shared with the hub) and the pack's details, its hub */
+import * as CHPK from "./chpk.js";
+import * as BEATS from "./beats.js";
+window.CHPK = CHPK; window.BEATS = BEATS;
+window.dispatchEvent(new Event("chpk-ready"));
+</script>
+<script>
+/* ------------------------------------------------- the pack's details, its file (.chpk) and the hub (PRD_PACKS) */
+const HUB = "https://choppah.app";
+const onHub = location.origin === HUB;
+const THEMES = {                         /* as the FM-1 draws them: the ground, the blocks, the labels, then the hues */
+  AMBER: { bg: "#000000", panel: "#18181e", text: "#96969e", dim: "#4a4a52", hi: "#ffb846", mid: "#e8881e", wave: "#ffb846", warn: "#ff6848" },
+  ICE: { bg: "#05080c", panel: "#121a24", text: "#9aa6b4", dim: "#46505c", hi: "#8fe0ff", mid: "#3c9ed2", wave: "#8fe0ff", warn: "#ff6b6b" },
+  ACID: { bg: "#050703", panel: "#141c0c", text: "#9cab8a", dim: "#48523a", hi: "#c8ff32", mid: "#78b414", wave: "#c8ff32", warn: "#ff5f3a" },
+  DIP: { bg: "#0a0510", panel: "#1e1028", text: "#b49cbe", dim: "#5a4664", hi: "#ff64d2", mid: "#a03cc8", wave: "#ffd166", warn: "#ff5a5a" },
+  TERMINAL: { bg: "#000000", panel: "#0a140a", text: "#78b478", dim: "#2f552f", hi: "#50ff50", mid: "#1e8c1e", wave: "#50ff50", warn: "#ff3b30" },
+  MONO: { bg: "#000000", panel: "#1a1a1e", text: "#a0a0a8", dim: "#4a4a52", hi: "#f0f0f4", mid: "#c4c4ca", wave: "#f0f0f4", warn: "#ff6848" },
+};
+const THEME_KEYS = ["bg", "panel", "text", "dim", "hi", "mid", "wave", "warn"];
+let meta = null;                         /* {id, name, author, description, tags[], theme{}, thumb: Uint8Array|null, created} */
+const newMeta = () => ({ id: crypto.randomUUID(), name: "MY PACK", author: "", description: "", tags: [], theme: { ...THEMES.AMBER }, thumb: null, created: Math.floor(Date.now() / 1000) });
+const slotOf = (e) => (e.slot = e.slot || { loop_steps: 32, loop_start: 0, pitch: 0, gain_db: 0 });
+
+async function metaLoad() {
+  try {
+    const db = await idb(), v = await new Promise((res) => { const q = db.transaction("kv").objectStore("kv").get("meta"); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+    meta = v && v.id ? v : newMeta();
+  } catch (e) { meta = newMeta(); }
+  metaShow();
+}
+async function metaKeep() {
+  try { const db = await idb(); db.transaction("kv", "readwrite").objectStore("kv").put(meta, "meta"); } catch (e) { /* the page's lifetime */ }
+}
+function metaShow() {
+  $("pkName").value = meta.name; $("pkAuthor").value = meta.author; $("pkDesc").value = meta.description;
+  $("pkTags").value = meta.tags.join(", ");
+  const sel = $("pkTheme");
+  sel.innerHTML = Object.keys(THEMES).map((k) => `<option>${k}</option>`).join("") + "<option value=\"\">your own</option>";
+  sel.value = Object.keys(THEMES).find((k) => THEME_KEYS.every((c) => THEMES[k][c] === meta.theme[c])) || "";
+  $("pkColours").innerHTML = THEME_KEYS.map((c) => `<label title="${c}" style="display:flex;flex-direction:column;align-items:center;font:500 10px var(--f-mono);color:var(--faint)"><input type="color" data-c="${c}" value="${meta.theme[c]}" style="width:28px;height:24px;padding:0;border:0;background:none">${c}</label>`).join("");
+  $("pkColours").querySelectorAll("input").forEach((i) => i.oninput = () => { meta.theme[i.dataset.c] = i.value; $("pkTheme").value = ""; drawThumb(); metaKeep(); });
+  drawThumb();
+  $("pkUpload").disabled = !pack.length;
+  $("pkHint").innerHTML = onHub ? "Uploads stay private on the hub until you publish them there (<a href=\"/hub/account#packs\">your packs</a>)."
+    : `Uploading works on <a href="${HUB}/breaks/">choppah.app</a> (export here, import there), or export the pack and upload the file on the <a href="${HUB}/hub/account#packs">hub</a>.`;
+}
+/* --- the theme on the FM-1's own screen (PT-004): SysEx THEME (CHOPPAH's INFO version 6: chpk.js themeBytes, the THEM
+   record the pack writes) to an FM-1 connected above and to every emulator of this site open in this browser (its port:
+   emu/parts/port_client.js), as the colours change. RAM only on the FM-1: the pack's bytes never change; THEME {} (the
+   box unticked, the page left) gives it its own back. Sent as it is, no answer waited for (it may come in the middle of
+   a send: the FM-1 takes it any time, the answer is ignored) --- */
+let emuAcc = null, prevTimer = 0, prevShown = false;
+async function emuOuts() {
+  if (emuAcc === null) {
+    emuAcc = false;
+    try {
+      emuAcc = (await import("../emu/parts/port_client.js")).emuAccess();
+      emuAcc.addEventListener("statechange", (e) => { if (e.port.type === "output" && e.port.state === "connected") setTimeout(themePreview, 300); else themeState(); });
+    } catch (e) { /* no emulator here (the file opened on its own) */ }
+  }
+  return emuAcc ? [...emuAcc.outputs.values()].filter((o) => o.state === "connected") : [];
+}
+const themeFrame = (b) => [0xF0, 0x7D, 0x43, 0x48, 11, ...pack7(Uint8Array.from(b)), 0xF7];
+async function themeState() {
+  const n = (await emuOuts()).length, fm1 = typeof out !== "undefined" && out && dev && dev.fw >= 6;
+  const on = [fm1 ? "your FM-1" : "", n ? (n > 1 ? n + " emulators" : "the emulator") : ""].filter(Boolean);
+  const old = typeof out !== "undefined" && out && dev && !(dev.fw >= 6);
+  $("pkPrevState").textContent = !$("pkPreview").checked ? "" : (on.length ? "On " + on.join(" and ") + ". " : "") +
+    (old ? "This FM-1's CHOPPAH can't show it yet: update it" + (on.length ? "." : ", or open the emulator.") : "");
+}
+function themePreview(off) {
+  clearTimeout(prevTimer);
+  prevTimer = setTimeout(async () => {
+    const show = off !== true && $("pkPreview").checked && meta && window.CHPK;
+    if (!show && !prevShown) return themeState();
+    const f = themeFrame(show ? CHPK.themeBytes(meta.theme) : []);
+    for (const o of await emuOuts()) try { o.send(f); } catch (e) { /* gone */ }
+    if (typeof out !== "undefined" && out && dev && dev.fw >= 6) try { out.send(f); } catch (e) { /* unplugged */ }
+    prevShown = !!show;
+    themeState();
+  }, 60);
+}
+$("pkPreview").onchange = () => themePreview($("pkPreview").checked ? undefined : true);
+window.addEventListener("pagehide", () => { if (prevShown) { const f = themeFrame([]); (emuAcc ? [...emuAcc.outputs.values()] : []).forEach((o) => { try { o.send(f); } catch (e) {} }); try { if (out) out.send(f); } catch (e) {} } });
+function drawThumb() {
+  themePreview();
+  const c = $("pkThumb"), g = c.getContext("2d"), t = meta.theme, w = c.width;
+  if (meta.thumb) {
+    const img = new Image(); img.onload = () => { g.drawImage(img, 0, 0, w, w); URL.revokeObjectURL(img.src); };
+    img.src = URL.createObjectURL(new Blob([meta.thumb])); return;
+  }
+  g.fillStyle = t.bg; g.fillRect(0, 0, w, w);
+  const n = 16, bw = w / n;
+  for (let i = 0; i < n; i++) {
+    const e = pack[i % Math.max(1, pack.length)], h = (0.3 + 0.6 * Math.abs(Math.sin((i + 1) * 1.7 + (e ? e.bpm : 0)))) * w * 0.5;
+    g.globalAlpha = i % 4 ? 0.55 : 1; g.fillStyle = i % 4 ? t.wave : t.hi; g.fillRect(i * bw + 1, w * 0.62 - h / 2, bw - 2, h);
+  }
+  g.globalAlpha = 1; g.fillStyle = t.text; g.font = `700 ${w / 9}px "Chakra Petch", sans-serif`; g.fillText(meta.name.slice(0, 12), w * 0.06, w * 0.17);
+}
+async function thumbBytes() {                /* the picture as WebP (or PNG), 512 px, under 64 KB */
+  if (meta.thumb) return meta.thumb;
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const save = $("pkThumb"); const old = save.width; save.width = save.height = 512; drawThumb();
+  c.getContext("2d").drawImage(save, 0, 0); save.width = save.height = old; drawThumb();
+  for (const q of [0.85, 0.7, 0.5]) {
+    const b = await new Promise((r) => c.toBlob(r, "image/webp", q));
+    if (b && b.size <= 64 * 1024 && b.type === "image/webp") return new Uint8Array(await b.arrayBuffer());
+  }
+  return null;
+}
+async function packFile() {                  /* the pack -> a .chpk */
+  if (!window.CHPK) throw new Error("the page is still loading");
+  const bs = await Promise.all(pack.map((e) => atQuality(e, quality)));
+  const bank = buildBank(bs);
+  meta.updated = Math.floor(Date.now() / 1000);
+  return CHPK.buildPack({ meta: { ...meta, author_full: meta.author, slots: pack.map(slotOf) }, bank, thumb: await thumbBytes(),
+    overlay: meta.overlay || null });
+}
+function takePack(bytes) {                   /* a .chpk (or .chb) -> the pack in this browser; -> its name */
+  const b = new Uint8Array(bytes);
+  if (window.CHPK && new DataView(b.buffer, b.byteOffset).getUint32(0, true) === CHPK.CHPK_MAGIC) {
+    const p = CHPK.parsePack(b), all = slotsOf(p.bank);
+    pack = all.map((x, i) => ({ name: x.name, bpm: x.bpm, rate: x.rate, len: x.len, slices: x.slices, data: x.data, pcm: x.pcm, slot: p.meta.slots[i] }));
+    quality = Math.max(...pack.map((e) => e.rate)); $("quality").value = String([22050, 16000, 11025].find((q) => q <= quality) || 22050);
+    meta = { id: p.meta.id, name: p.meta.name, author: p.meta.author_full || p.meta.author, description: p.meta.description, tags: p.meta.tags,
+      theme: p.meta.theme, thumb: p.thumb ? p.thumb.slice() : null, created: p.meta.created,
+      overlay: p.overlay ? { rate: p.overlay.rate, len: p.overlay.len, bpm: p.overlay.bpm, bars: p.overlay.bars, data: p.overlay.data.slice() } : null };
+    cur = -1; $("packView").classList.add("hidden"); refresh(); metaKeep(); metaShow();
+    return meta.name;
+  }
+  const all = slotsOf(b);
+  if (!all) throw new Error("That file isn't a CHOPPAH pack (.chpk or .chb).");
+  let n = 0;
+  for (const x of all) if (addToPack({ name: x.name, bpm: x.bpm, rate: x.rate, len: x.len, slices: x.slices, data: x.data, pcm: x.pcm })) n++;
+  return `${n} of ${all.length} breaks`;
+}
+
+/* the export and import buttons: .chpk now (the old .chb still reads) */
+$("export").onclick = async () => {
+  try {
+    const f = await packFile(), a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([f], { type: "application/vnd.choppah.pack" }));
+    a.download = (meta.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "choppah-pack") + ".chpk"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { say($("packState"), e.message, true); }
+};
+$("importFile").onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  try { say($("addStatus"), `<b>${esc(takePack(await f.arrayBuffer()))}</b> from ${esc(f.name)} is in the pack.`); }
+  catch (e) { say($("packState"), e.message, true); }
+};
+$("pkName").onchange = () => { meta.name = (window.CHPK ? CHPK.checkMeta({ id: meta.id, name: $("pkName").value }).name : $("pkName").value.toUpperCase()) || "MY PACK"; $("pkName").value = meta.name; drawThumb(); metaKeep(); };
+$("pkAuthor").onchange = () => { meta.author = $("pkAuthor").value.trim().slice(0, 40); metaKeep(); };
+$("pkDesc").onchange = () => { meta.description = $("pkDesc").value.slice(0, 2000); metaKeep(); };
+$("pkTags").onchange = () => { meta.tags = $("pkTags").value.split(/[,\s]+/).map((t) => t.toLowerCase().replace(/[^a-z0-9-]/g, "")).filter(Boolean).slice(0, 8); $("pkTags").value = meta.tags.join(", "); metaKeep(); };
+$("pkTheme").onchange = () => { if (THEMES[$("pkTheme").value]) { meta.theme = { ...THEMES[$("pkTheme").value] }; metaShow(); metaKeep(); } };
+$("pkPic").onclick = () => $("pkPicFile").click();
+$("pkPicDrawn").onclick = () => { meta.thumb = null; drawThumb(); metaKeep(); };
+$("pkPicFile").onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  const img = await createImageBitmap(f), c = document.createElement("canvas"); c.width = c.height = 512;
+  const s = Math.min(img.width, img.height);
+  c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 512, 512);
+  for (const q of [0.85, 0.7, 0.5, 0.35]) {
+    const b = await new Promise((r) => c.toBlob(r, "image/webp", q));
+    if (b && b.size <= 64 * 1024) { meta.thumb = new Uint8Array(await b.arrayBuffer()); break; }
+  }
+  drawThumb(); metaKeep();
+};
+for (const [id, key] of [["slLoop", "loop_steps"], ["slStart", "loop_start"], ["slPitch", "pitch"], ["slGain", "gain_db"]]) {
+  $(id).onchange = () => { if (cur >= 0) { slotOf(pack[cur])[key] = +$(id).value; refresh(); } };
+}
+const pickedBefore = packPick;
+packPick = async (i, play) => {           /* the break picked: its loop settings shown */
+  await pickedBefore(i, play);
+  const s = slotOf(pack[i]);
+  $("slLoop").value = String(s.loop_steps); $("slStart").value = s.loop_start; $("slPitch").value = s.pitch; $("slGain").value = s.gain_db;
+};
+$("pkUpload").onclick = async () => {
+  if (!onHub) { location.href = `${HUB}/breaks/`; return; }
+  if (!me) { window.open("/hub/account", "_blank"); return; }
+  say($("pkState"), "Saving…");
+  try {
+    const r = await fetch("/api/packs", { method: "POST", credentials: "same-origin", body: await packFile(),
+      headers: { "content-type": "application/vnd.choppah.pack", "x-hub": "1", "x-sources": JSON.stringify(pack.map((e) => e.sample || null)) } });
+    const d = await r.json();
+    if (r.status === 403) { say($("pkState"), `<a href="/hub/account">Sign in</a> first (a new tab keeps this pack), then save again.`, true); return; }
+    if (r.status === 409) { meta.id = crypto.randomUUID(); metaKeep(); throw new Error("that pack id was someone else's: it has a new one now, save again"); }
+    if (!r.ok) throw new Error(d.error);
+    say($("pkState"), `<b>${esc(d.pack.name)}</b> ${d.replaced ? "saved again" : "saved"} in <a href="/hub/library">your library</a> (${d.pack.visibility === "public" ? "public" : "private: publish it there when it's ready"}).`);
+  } catch (e) { say($("pkState"), e.message, true); }
+};
+const refreshBefore = refresh;
+refresh = (store = true) => { refreshBefore(store); if (meta) { $("pkUpload").disabled = !pack.length; drawThumb(); } };
+
+async function fromHub() {                /* #hub=<id>: a pack from the hub into this browser */
+  const id = new URLSearchParams(location.hash.slice(1)).get("hub");
+  if (!id || !/^[0-9a-f-]{36}$/.test(id)) return;
+  if (pack.length && !confirm("Replace the pack in this browser with the one from the hub? Export yours first to keep it.")) return;
+  say($("packState"), "Fetching the pack from the hub…");
+  try {
+    const r = await fetch(`${onHub ? "" : HUB}/api/packs/${id}/file`, { credentials: onHub ? "same-origin" : "omit" });
+    if (!r.ok) throw new Error((await r.json()).error || `HTTP ${r.status}`);
+    const name = takePack(await r.arrayBuffer());
+    history.replaceState(null, "", location.pathname);
+    say($("packState"), `${name} from the hub: connect the FM-1 and send it.`);
+    $("h-pack").scrollIntoView();
+  } catch (e) { say($("packState"), "The hub's pack couldn't be read: " + e.message, true); }
+}
+(window.CHPK ? Promise.resolve() : new Promise((r) => window.addEventListener("chpk-ready", r, { once: true })))
+  .then(metaLoad).then(fromHub).then(() => window.dispatchEvent(new Event("pack-ready")));
+</script>
+<script>
+/* ---------------------------------------------- the builder on the hub: your library, a track's breaks, the overlay */
+let me = null, lastFile = null;
+const hubApi = async (path, o = {}) => {
+  const r = await fetch(path, { credentials: "same-origin", ...o, headers: { ...(o.headers || {}), ...(o.method && o.method !== "GET" ? { "x-hub": "1" } : {}) } });
+  if (!r.ok) { let m = `HTTP ${r.status}`; try { m = (await r.json()).error || m; } catch (e) { /* not JSON */ } throw new Error(m); }
+  return r;
+};
+
+/* the overlay counts against the flash: bank 2 first */
+const layoutPlain = layout;
+layout = () => {
+  const L = layoutPlain();
+  if (!L || !meta || !meta.overlay || !window.CHPK) return L;
+  const l = CHPK.packLayout(L.lens, dev ? dev.caps : CAPS, CHPK.overlayBytes(meta.overlay));
+  return l ? { k: l[0], m: l[1], lens: L.lens } : null;
+};
+function overlayShow() {
+  const o = meta && meta.overlay;
+  $("pkOverlay").innerHTML = o ? `Overlay: <b>${o.bars} bars</b>, ${(CHPK.overlayBytes(o) / 1024).toFixed(0)} KB (<a href="#ovBox">edit it in step 3</a>)` : "No overlay (step 3)";
+  if (typeof ovLoad === "function") ovLoad();
+}
+
+/* hearing a piece of audio on a loop (the track's loops, the overlay) */
+let hearing = null;
+function hearStop() { if (hearing) { try { hearing.stop(); } catch (e) { /* done */ } hearing = null; } }
+function hearLoop(x, rate) {
+  hearStop();
+  const a = audio(); a.resume();
+  const b = a.createBuffer(1, x.length, rate); b.copyToChannel(x, 0);
+  hearing = a.createBufferSource(); hearing.buffer = b; hearing.loop = true; hearing.connect(a.destination); hearing.start();
+}
+
+/* --- a whole track: its stems, tempo, bars and the loops worth cutting --- */
+let track = null, worker = null, jobs = 0;
+const trackWorker = () => worker || (worker = new Worker("beats_worker.js", { type: "module" }));
+function trackOffer() {
+  track = null; $("trackOut").classList.add("hidden"); say($("trackState"), ""); $("trackBar").style.width = "0";
+  const long = src && src.dur > 6;          /* (a raw loop of a few bars too: its drums and the rest, split) */
+  $("track").classList.toggle("hidden", !long);
+  if (long) $("trackFacts").textContent = `${Math.floor(src.dur / 60)}:${String(Math.round(src.dur % 60)).padStart(2, "0")} of audio: too long for one break. Let the builder find the tempo, the bars and the loops worth cutting${$("trackSplit").checked ? ", with the drums split from the rest" : ""}.`;
+}
+$("trackGo").onclick = async () => {
+  if (!src) return;
+  const id = ++jobs, split = $("trackSplit").checked;
+  $("trackGo").disabled = true; say($("trackState"), split ? "Splitting the drums from the rest with Demucs, on choppah.app's GPU…" : "Listening for the beat…");
+  /* the stems: only Demucs (beats.js splitServer: the hub's /api/destem, signed in), at the worker's 22.05 kHz */
+  let stems = null;
+  if (split) {
+    const y = BEATS.resample(src.x, src.rate, 22050);
+    $("trackBar").style.width = "10%";
+    try { stems = await BEATS.splitServer({ pcm16: true })(y, 22050); }
+    catch (err) {
+      $("trackGo").disabled = false; $("trackBar").style.width = "0";
+      const here = location.hostname === "choppah.app";
+      say($("trackState"), esc(err.message) + (here ? "" : ` <a href="${HUB}/breaks/">Open the builder on choppah.app</a>, or untick the split to cut from the whole mix.`), true);
+      return;
+    }
+    $("trackBar").style.width = "80%"; say($("trackState"), "Split. Listening for the beat…");
+    stems.y = y;
+  }
+  const w = trackWorker();
+  w.onmessage = (e) => {
+    const m = e.data;
+    if (m.id !== id) return;
+    if (m.progress !== undefined && !m.done) { $("trackBar").style.width = (100 * m.progress).toFixed(0) + "%"; return; }
+    $("trackGo").disabled = false; $("trackBar").style.width = "100%";
+    if (m.error) { say($("trackState"), "That didn't work: " + esc(m.error), true); return; }
+    track = m;
+    $("trackSrc").value = m.drums ? "drums" : "mix"; $("trackSrc").querySelector('[value="drums"]').disabled = !m.drums;
+    $("trackBpm").value = m.bpm.toFixed(2);
+    say($("trackState"), `${m.bpm.toFixed(2)} BPM, ${m.bars.length} bars${m.confidence < 0.35 ? " (not sure of the tempo: check it, ×2 and ÷2 are the usual mistakes)" : ""}. The best ${m.loops.length} loops:`);
+    $("splitBox").classList.add("hidden");
+    trackList();
+    $("trackOut").classList.remove("hidden");
+  };
+  if (stems) w.postMessage({ id, x: stems.y, rate: 22050, drums: stems.drums, rest: stems.rest }, [stems.y.buffer, stems.drums.buffer, stems.rest.buffer]);
+  else { const copy = src.x.slice(); w.postMessage({ id, x: copy, rate: src.rate }, [copy.buffer]); }
+};
+function trackBarLen() { return 240 / (+$("trackBpm").value || track.bpm); }
+function trackCut(w, from) {                 /* a loop's audio from the stem chosen, at the track's rate */
+  const sig = from === "mix" || !track.drums ? track.mix : track.drums;
+  const end = w.start + w.bars * trackBarLen();
+  return BEATS.seamless(sig, track.rate, w.start, Math.min(end, sig.length / track.rate));
+}
+function trackList() {
+  const li = $("trackLoops"); li.innerHTML = "";
+  track.loops.forEach((w, i) => {
+    const el = document.createElement("li");
+    el.innerHTML = `<span class="grow"><b>${w.bars} bar${w.bars > 1 ? "s" : ""}</b> at ${w.start.toFixed(2)} s
+      <span class="score" title="how good a loop it is"><i style="width:${(100 * Math.min(1, w.score)).toFixed(0)}%"></i></span></span>
+      <button data-a="hear">Hear</button><button data-a="edit">Edit</button><button data-a="add">Add to the pack</button>${track.rest ? '<button data-a="split" class="go">Split: drums + overlay</button>' : ""}`;
+    el.querySelectorAll("button").forEach((b) => b.onclick = async () => {
+      if (b.dataset.a === "hear") return hearLoop(trackCut(w, $("trackSrc").value), track.rate);
+      if (b.dataset.a === "split") return spOpen(w, i);
+      hearStop();
+      const x = trackCut(w, $("trackSrc").value), bpm = +$("trackBpm").value || track.bpm;
+      src = { x, rate: track.rate, dur: x.length / track.rate };   /* the editor works on the cut; the track stays in track */
+      $("name").value = (meta && meta.name ? meta.name.slice(0, 7) : "CUT") + " " + (i + 1);
+      setBars(w.bars); fillStart(); $("bpm").value = bpm.toFixed(2);
+      $("edit").classList.remove("hidden");
+      await make();
+      if (b.dataset.a === "add") { $("add").click(); say($("trackState"), `Loop ${i + 1} is in the pack.`); }
+      else $("edit").scrollIntoView({ behavior: "smooth" });
+    });
+    li.appendChild(el);
+  });
+}
+$("trackStop").onclick = hearStop;
+$("trackSplit").onchange = trackOffer;
+
+/* the track finder offered whenever a long file comes in; a file you dropped can be kept in your library */
+const loadAudioPlain = loadAudio;
+loadAudio = async (bytes, fname, known) => {
+  hearStop();
+  await loadAudioPlain(bytes, fname, known);
+  if (src && src.dur <= 20 && window.BEATS && !known) {   /* a loop: the onsets choose how many bars its length holds */
+    try {
+      const a = BEATS.analyse(src.x, src.rate);
+      const bars = Math.round(src.dur * a.bpm / 240);
+      if ([1, 2, 4, 8, 16].includes(bars) && Math.abs(+$("bpm").value - a.bpm) > 0.05) { setBars(bars); fillStart(); $("bpm").value = a.bpm.toFixed(2); await make(); }
+    } catch (e) { /* the length's guess stands */ }
+  }
+  trackOffer();
+};
+const loadFilePlain = loadFile;
+loadFile = async (f) => { lastFile = f; $("keepRow").classList.toggle("hidden", !me); say($("keepState"), ""); return loadFilePlain(f); };
+$("keep").onclick = async () => {
+  if (!lastFile) return;
+  say($("keepState"), "Keeping it…");
+  try {
+    const kept = await hubApi("/api/me/samples", { method: "POST", body: lastFile, headers: { "content-type": lastFile.type || "audio/wav",
+      "x-name": encodeURIComponent(lastFile.name.replace(/\.[^.]+$/, "")), ...(src ? { "x-seconds": String(src.dur) } : {}), ...($("bpm").value ? { "x-bpm": $("bpm").value } : {}) } });
+    try { srcSample = (await kept.json()).sample.id; } catch (e) { /* (kept, its id unknown) */ }
+    say($("keepState"), `In <a href="/hub/library#samples">your library</a>.`);
+    hubLoad();
+  } catch (e) { say($("keepState"), e.message, true); }
+};
+
+/* --- your hub library as a source --- */
+for (const t of ["tabFile", "tabLib"]) {
+  const plain = $(t).onclick;
+  $(t).onclick = () => { plain(); $("tabHub").setAttribute("aria-selected", "false"); $("hubBox").classList.add("hidden"); };
+}
+$("tabHub").onclick = () => {
+  for (const [t, b] of [["tabFile", "fileBox"], ["tabLib", "libBox"]]) { $(t).setAttribute("aria-selected", "false"); $(b).classList.add("hidden"); }
+  $("tabHub").setAttribute("aria-selected", "true"); $("hubBox").classList.remove("hidden");
+};
+const tile = (title, sub) => { const b = document.createElement("button"); b.innerHTML = `${esc(title)}<small>${sub}</small>`; return b; };
+async function packBytes(id) { return (await hubApi(`/api/packs/${id}/file`)).arrayBuffer(); }
+async function useSample(id, name, bpm) {
+  say($("hubState"), "Fetching your sample…");
+  const bytes = await (await hubApi(`/api/me/samples/${id}/file`)).arrayBuffer();
+  await loadAudio(bytes, name, null);
+  srcSample = id;
+  if (bpm && src && src.dur <= 20) { const bars = Math.max(1, Math.round(src.dur * bpm / 240)); setBars(bars); fillStart(); $("bpm").value = (+bpm).toFixed(2); await make(); }
+  say($("hubState"), "");
+  ($("track").classList.contains("hidden") ? $("edit") : $("track")).scrollIntoView({ behavior: "smooth" });
+}
+async function useBreak(packId, slot) {     /* a starred break, straight into the pack */
+  say($("hubState") || $("packState"), "Fetching the break…");
+  const p = CHPK.parsePack(new Uint8Array(await packBytes(packId))), b = slotsOf(p.bank)[slot];
+  if (!b) throw new Error("that break isn't in the pack any more");
+  const ok = addToPack({ name: b.name, bpm: b.bpm, rate: b.rate, len: b.len, slices: b.slices, data: b.data, pcm: b.pcm, slot: p.meta.slots[slot], sample: null });
+  say($("addStatus"), ok ? `<b>${esc(b.name)}</b> from ${esc(p.meta.name)} is break ${pack.length} of the pack.` : "The pack has sixteen: take one out first.", !ok);
+  say($("hubState"), "");
+  $("h-pack").scrollIntoView({ behavior: "smooth" });
+}
+async function hubLoad() {
+  if (!me) return;
+  try {
+    const [sm, fv, mine] = await Promise.all([hubApi("/api/me/samples").then((r) => r.json()), hubApi("/api/me/favorites").then((r) => r.json()), hubApi("/api/me/packs").then((r) => r.json())]);
+    const fill = (id, items, empty) => { const g = $(id); g.innerHTML = ""; items.forEach((x) => g.appendChild(x)); if (!items.length) g.innerHTML = `<p class="hint">${empty}</p>`; };
+    fill("hubSamples", sm.samples.map((x) => { const b = tile((x.fav ? "★ " : "") + x.name, [x.bpm ? x.bpm + " BPM" : "", x.seconds ? Math.round(x.seconds) + " s" : ""].filter(Boolean).join(" · ") || "&nbsp;");
+      b.onclick = () => useSample(x.id, x.name, x.bpm).catch((e) => say($("hubState"), e.message, true)); return b; }), "No samples yet: drop audio on the <a href=\"/hub/library#samples\">library</a>, or keep one you load here.");
+    fill("hubBreaks", fv.breaks.map((x) => { const b = tile("★ " + x.name, `${x.bpm} BPM · ${esc(x.pack.name)}`);
+      b.onclick = () => useBreak(x.pack.id, x.slot).catch((e) => say($("hubState"), e.message, true)); return b; }), "Star breaks on packs' pages to have them here.");
+    fill("hubPacks", mine.packs.map((x) => { const b = tile(x.name, `${x.nbreaks} breaks · ${x.visibility}`);
+      b.onclick = async () => { if (pack.length && !confirm("Open this pack instead of the one here? Save or export this one first to keep it.")) return;
+        try { takePack(await packBytes(x.id)); overlayShow(); $("h-pack").scrollIntoView({ behavior: "smooth" }); } catch (e) { say($("hubState"), e.message, true); } }; return b; }), "No packs yet: save this one (step 4).");
+  } catch (e) { say($("hubState"), e.message, true); }
+}
+
+$("pkNew").onclick = () => {
+  if (pack.length && !confirm("Start a new, empty pack? Save or export this one first to keep it.")) return;
+  pack = []; cur = -1; packPlayer.stop(); $("packView").classList.add("hidden");
+  meta = newMeta(); metaKeep(); metaShow(); overlayShow(); refresh();
+};
+
+/* --- the hub's links into the builder: #sample=<id>, #break=<pack>:<slot>, #new --- */
+async function fromHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  try {
+    if (h.has("new")) { history.replaceState(null, "", location.pathname); $("pkNew").click(); }
+    if (h.get("sample")) { history.replaceState(null, "", location.pathname); await useSample(h.get("sample"), "SAMPLE", null); }
+    if (h.get("break")) { history.replaceState(null, "", location.pathname); const [id, slot] = h.get("break").split(":"); await useBreak(id, +slot); }
+  } catch (e) { say($("packState"), e.message, true); }
+}
+window.addEventListener("pack-ready", async () => {
+  overlayShow();
+  if (onHub) {
+    try { me = (await (await fetch("/api/me", { credentials: "same-origin" })).json()).user; } catch (e) { me = null; }
+    $("tabHub").classList.toggle("hidden", !me);
+    $("pkUpload").textContent = me ? "Save to my library" : "Sign in to save to your library";
+    if (me) hubLoad();
+  } else $("pkUpload").textContent = "Save to my library on choppah.app";
+  fromHash();
+});
+window.addEventListener("hashchange", fromHash);
+
+/* --- CHOPPAH 1.7 and up (INFO version 3): the pack's chunks sent with its breaks; its LOOP settings read back (GETSET) --- */
+window.packImages = (bs, L) => {
+  const m = { ...meta, author_full: meta.author, slots: pack.slice(0, bs.length).map(slotOf), updated: Math.floor(Date.now() / 1000) };
+  const [i1, i2] = CHPK.deviceBanks(bs, L.k, m, { overlay: meta.overlay || null, caps: dev.caps });
+  return [i1, i2 ? noAt(i2) : null];
+};
+async function devPack() {                  /* the v2 pack on the FM-1: its id, or null */
+  if (!dev || dev.fw < 3 || !dev.counts[0]) return null;
+  const n = dev.counts[0], head = await readFrom(0, 16 + 168 * n + 4 + 8 + 56, "the pack");
+  const dv = new DataView(head.buffer), at = 16 + 168 * n;
+  if (dv.getUint16(4, true) !== 2 || String.fromCharCode(...head.subarray(at + 4, at + 8)) !== "PACK") return null;
+  const id = [...head.subarray(at + 12, at + 28)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`;
+}
+async function getSlots(n) {                /* GETSET past its first 1692 bytes (MATHCORE's until 6 Dec 2026): each pack break's LOOP settings */
+  const at = 1604 + 88, size = 40 * n, raw = new Uint8Array(size);
+  for (let off = 0; off < size; off += 256) {
+    const m = Math.min(256, size - off), r = await must(7, [...u32(at + off), ...u32(m)], 3000, (a) => a.data.length >= 4 && word(a.data, 0) === at + off);
+    if (r.code) throw new Error("GETSET " + r.code);
+    raw.set(r.data.subarray(4, 4 + m), off);
+  }
+  const dv = new DataView(raw.buffer);
+  return Array.from({ length: n }, (_, i) => ({ loop_steps: raw[40 * i] || 32, loop_start: raw[40 * i + 1], pitch: dv.getInt8(40 * i + 2),
+    gain_db: dv.getInt8(40 * i + 3), bpm: dv.getUint16(40 * i + 4, true) ? dv.getUint16(40 * i + 4, true) / 100 : null, swing: raw[40 * i + 6] || null }));
+}
+const sameSlot = (a, b) => ["loop_steps", "loop_start", "pitch", "gain_db"].every((k) => (a[k] || 0) === (b[k] || 0));
+function takeSlots(sl) {                    /* the FM-1's LOOP edits into the pack's breaks (their roles stay the pack's) */
+  sl.forEach((x, i) => { if (pack[i]) pack[i].slot = { ...slotOf(pack[i]), loop_steps: x.loop_steps, loop_start: x.loop_start, pitch: x.pitch, gain_db: x.gain_db }; });
+}
+window.packPull = async (st) => {           /* before this pack replaces itself on the FM-1: what was edited there kept */
+  try {
+    if ((await devPack()) !== meta.id) return;
+    const sl = await getSlots(Math.min(pack.length, dev.counts[0] + (dev.counts[1] || 0)));
+    if (!sl.some((x, i) => pack[i] && !sameSlot(x, slotOf(pack[i])))) return;
+    if (confirm("On the FM-1, the breaks' LOOP settings were changed since this pack was sent. Keep those changes in the pack?")) {
+      takeSlots(sl);
+      metaKeep(); overlayShow(); refresh(); say(st, "The FM-1's changes (the breaks' LOOP settings) are in the pack now.");
+    }
+  } catch (e) { /* an older CHOPPAH, or no pack of this one's on it: nothing to pull */ }
+};
+$("pkOverlay").insertAdjacentHTML("beforebegin", '<button id="pkPull" class="hidden" title="Read the LOOP settings as they are on the FM-1 now (CHOPPAH 1.7)">Pull the changes from the FM-1</button> ');
+$("pkPull").onclick = async () => {
+  try {
+    if ((await devPack()) !== meta.id) throw new Error("this pack isn't the one on the FM-1: nothing of its own to pull");
+    takeSlots(await getSlots(Math.min(pack.length, dev.counts[0] + (dev.counts[1] || 0))));
+    metaKeep(); overlayShow(); refresh(); say($("pkState"), "The FM-1's LOOP settings are this pack's now.");
+  } catch (e) { say($("pkState"), e.message, true); }
+};
+const refreshPlain = refresh;
+refresh = (store = true) => { refreshPlain(store); const b = $("pkPull"); if (b) b.classList.toggle("hidden", !(dev && dev.fw >= 3 && out)); };
+
+/* --- the theme read on the FM-1's screen (PT-003): labels and values against the ground, 4.5 : 1 at least --- */
+function contrast(a, b) {
+  const lum = (h) => { const v = parseInt(h.slice(1), 16), c = [v >> 16, v >> 8 & 255, v & 255].map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function contrastNote() {
+  if (!meta) return;
+  const t = meta.theme, low = [["text", "labels"], ["hi", "values"], ["mid", "secondary text"]].filter(([k]) => contrast(t[k], t.bg) < 4.5);
+  let el = $("pkContrast");
+  if (!el) { $("pkColours").insertAdjacentHTML("afterend", '<span class="state" id="pkContrast"></span>'); el = $("pkContrast"); }
+  say(el, low.length ? `Hard to read on the FM-1: ${low.map(([k, w]) => `${w} (${k}, ${contrast(t[k], t.bg).toFixed(1)} : 1)`).join(", ")} against the ground. 4.5 : 1 at least.` : "", low.length > 0);
+}
+$("pkColours").addEventListener("input", contrastNote);
+$("pkTheme").addEventListener("change", () => setTimeout(contrastNote));
+window.addEventListener("pack-ready", () => setTimeout(contrastNote, 50));
+</script>
+<script>
+/* ---------------------------------------- the overlay (PRD_PACKS PO-*): a loop split in two, the overlay's editor,
+ * and the overlay under the previews. A loop of a track (or a raw loop) is cut on its bars in both stems: the drums
+ * become a break (its first two bars, chopped into sixteen slices), the rest the pack's overlay (up to eight bars).
+ * The overlay plays under the players' previews (steps 2 and 3) as CHOPPAH plays it: each bar of the preview starts
+ * its bar of the overlay (no drift), repitched with the tempo. */
+const OV_MAX_BARS = 32, OV_BARS = [1, 2, 4, 8, 12, 16, 24, 32];   /* (its length: whole bars, as many as the flash holds) */
+const barChoices = (max, sel) => OV_BARS.filter((b) => b <= max).map((b) => `<option${b === sel ? " selected" : ""}>${b}</option>`).join("");
+const bestBars = (max, want) => OV_BARS.filter((b) => b <= Math.min(max, want)).pop() || 1;
+
+/* a waveform with its bars (and slices), part of it lit: [lo, hi) of 0..1, a playhead at at (0..1) */
+function waveBars(cv, x, bars, { slices = 0, lo = 0, hi = 1, at = -1 } = {}) {
+  const g = cv.getContext("2d"), W = cv.width, H = cv.height, n = x.length;
+  g.fillStyle = "#0b0a08"; g.fillRect(0, 0, W, H);
+  if (lo > 0 || hi < 1) { g.fillStyle = "rgba(255,178,26,.08)"; g.fillRect(lo * W, 0, (hi - lo) * W, H); }
+  for (let px = 0; px < W; px++) {
+    let p = 0;
+    for (let i = Math.floor(px * n / W); i < Math.floor((px + 1) * n / W); i++) p = Math.max(p, Math.abs(x[i]));
+    const h = Math.min(1, p) * (H / 2 - 4), f = px / W;
+    g.fillStyle = f >= lo && f < hi ? "#ffb21a" : "#4a453a";
+    g.fillRect(px, H / 2 - h, 1, 2 * h);
+  }
+  g.font = "600 12px 'IBM Plex Mono', monospace";
+  if (slices) { g.fillStyle = "rgba(255,243,211,.28)"; for (let i = 1; i < slices; i++) g.fillRect(Math.round(i * W / slices), 0, 1, H); }
+  for (let b = 0; b < bars; b++) {
+    const px = Math.round(b * W / bars);
+    g.fillStyle = "#fff3d3"; g.fillRect(px, 0, b ? 2 : 1, H); g.fillText(String(b + 1), px + 5, 14);
+  }
+  if (at >= 0) { g.fillStyle = "#ffffff"; g.fillRect(Math.round(at * W), 0, 2, H); }
+}
+
+/* ---------------------------------------------------------------- a loop split in two */
+const spDrumSig = () => track.drums || track.mix, spRestSig = () => track.rest || track.mix;
+function stemCut(sig, from, bars) {         /* bars of a stem from bar from, on the track's bars, a seamless loop */
+  const t0 = track.bars[from], t1 = t0 + bars * trackBarLen();
+  if (t0 === undefined || t1 > sig.length / track.rate + 0.02) throw new Error(`the track ends before bar ${from + bars + 1}: start earlier or take fewer bars`);
+  return BEATS.seamless(sig, track.rate, t0, Math.min(t1, sig.length / track.rate));
+}
+function spCuts() {
+  const from = +$("spFrom").value, bars = Math.min(OV_MAX_BARS, +$("spBars").value), brk = Math.min(2, bars);
+  return { from, bars, brk, drums: stemCut(spDrumSig(), from, bars), rest: stemCut(spRestSig(), from, bars) };
+}
+/* the drums' loops in those bars: two bars at a time, each one that sounds different from those before (its hits'
+   loudness, step by step, against theirs) */
+function spLoops(c) {
+  const out = [], seen = [], sig = spDrumSig(), step = trackBarLen() / 16;
+  for (let b = 0; b + c.brk <= c.bars; b += c.brk) {
+    const t0 = track.bars[c.from] + b * trackBarLen();
+    if (t0 + c.brk * trackBarLen() > sig.length / track.rate + 0.02) break;
+    const env = [];
+    for (let k = 0; k < c.brk * 16; k++) {
+      const i0 = Math.round((t0 + k * step) * track.rate), i1 = Math.round((t0 + (k + 1) * step) * track.rate);
+      let e = 0; for (let i = i0; i < i1 && i < sig.length; i++) e += sig[i] * sig[i];
+      env.push(Math.sqrt(e / Math.max(1, i1 - i0)));
+    }
+    const norm = Math.hypot(...env) || 1, v = env.map((e) => e / norm);
+    if (seen.some((u) => u.reduce((a, x, k) => a + x * v[k], 0) > 0.97)) continue;
+    seen.push(v); out.push({ bar: c.from + b, x: BEATS.seamless(sig, track.rate, t0, t0 + c.brk * trackBarLen()) });
+  }
+  return out;
+}
+/* the overlay's rate that fits beside the pack's breaks and `room` more of len each: -> {rate, len} or null */
+function ovFit(n, rate, extra = []) {
+  const lens = [...pack.map((e) => lenAt(e, quality)), ...extra], caps = dev ? dev.caps : CAPS;
+  for (const r of [22050, 16000, 11025].filter((r) => r <= Math.max(rate, 11025))) {
+    const len = Math.round(n * r / rate);
+    if (len <= CHPK.OVLY_MAX_LEN && CHPK.packLayout(lens, caps, 16 + ((len + 1) >> 1))) return { rate: r, len };
+  }
+  return null;
+}
+function spDraw() {
+  try {
+    const c = spCuts();
+    waveBars($("spDrums"), c.drums, c.bars);
+    waveBars($("spRest"), c.rest, c.bars);
+    const loops = spLoops(c), brkLen = Math.round(c.brk * trackBarLen() * Math.min(quality, track.rate));
+    const fit = window.CHPK && ovFit(c.rest.length, track.rate, loops.map(() => brkLen)), fit1 = window.CHPK && ovFit(c.rest.length, track.rate);
+    $("spDrumsFacts").textContent = `${c.bars} bar${c.bars > 1 ? "s" : ""}: ${loops.length} different ${c.brk}-bar loop${loops.length > 1 ? "s" : ""} → ${loops.length > 1 ? "breaks" : "a break"} of 16 slices (bars ${loops.map((l) => l.bar + 1).join(", ")})${track.drums ? "" : " (no stems: the whole mix)"}`;
+    $("spRestFacts").innerHTML = `${c.bars} bar${c.bars > 1 ? "s" : ""} → the overlay${track.rest ? "" : " (no stems: the whole mix)"}: ` +
+      (fit ? `fits with all its loops, at ${(fit.rate / 1000).toFixed(2)} kHz` : fit1 ? `fits at ${(fit1.rate / 1000).toFixed(2)} kHz, with fewer of its loops beside it`
+        : `<span class="bad">too long for the FM-1 beside this pack: fewer bars</span>`);
+    say($("spState"), "");
+  } catch (e) { say($("spState"), e.message, true); }
+}
+function spOpen(w, i) {
+  const from = Math.max(0, track.bars.findIndex((t) => Math.abs(t - w.start) < 0.05));
+  $("spTitle").textContent = `Loop ${i + 1}, split in two`;
+  $("spFrom").innerHTML = track.bars.map((t, k) => `<option value="${k}">${k + 1} (${t.toFixed(1)} s)</option>`).join("");
+  $("spFrom").value = String(from);
+  spRoom(8);
+  $("splitBox").classList.remove("hidden");
+  spDraw();
+  $("splitBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function spRoom(want) {                     /* only the lengths the track still has from that bar (at the tempo set) */
+  const room = Math.floor((spRestSig().length / track.rate - track.bars[+$("spFrom").value]) / trackBarLen() + 0.02);
+  for (const o of $("spBars").options) o.disabled = +o.value > room;
+  $("spBars").value = String(bestBars(room, want));
+}
+$("spFrom").onchange = () => { spRoom(+$("spBars").value); spDraw(); }; $("spBars").onchange = spDraw;
+$("spHearD").onclick = () => { try { const c = spCuts(); hearLoop(c.drums, track.rate); } catch (e) { say($("spState"), e.message, true); } };
+$("spHearR").onclick = () => { try { const c = spCuts(); hearLoop(c.rest, track.rate); } catch (e) { say($("spState"), e.message, true); } };
+$("spBoth").onclick = () => {                /* the drums' bars looped over the rest's: they start together */
+  try {
+    const c = spCuts(); hearStop();
+    const a = audio(); a.resume();
+    const t = a.currentTime + 0.05, nodes = [c.drums.subarray(0, Math.round(c.brk * trackBarLen() * track.rate)), c.rest].map((x) => {
+      const b = a.createBuffer(1, x.length, track.rate); b.copyToChannel(x, 0);
+      const s = a.createBufferSource(); s.buffer = b; s.loop = true; s.connect(a.destination); s.start(t); return s;
+    });
+    hearing = { stop() { nodes.forEach((s) => { try { s.stop(); } catch (e) { /* done */ } }); } };
+  } catch (e) { say($("spState"), e.message, true); }
+};
+$("spStop").onclick = hearStop;
+async function spDrumsIn(c, bpm, loops = spLoops(c)) {   /* the drum loops: each a break, made in the editor, into the pack while it fits */
+  let n = 0;
+  for (const l of loops) {
+    src = { x: l.x, rate: track.rate, dur: l.x.length / track.rate };
+    $("name").value = ((meta && meta.name ? meta.name : "CUT").slice(0, 6) + " " + (l.bar + 1)).slice(0, 11);
+    setBars(c.brk); fillStart(); $("bpm").value = bpm.toFixed(2);
+    $("edit").classList.remove("hidden");
+    await make();
+    const lens = [...pack.map((e) => lenAt(e, quality)), lenAt({ rate: made.rate, len: made.pcm.length }, quality)];
+    if (pack.length >= 16 || !CHPK.packLayout(lens, dev ? dev.caps : CAPS, CHPK.overlayBytes(meta.overlay))) break;
+    $("add").click(); n++;
+  }
+  return n;
+}
+$("spMake").onclick = async () => {
+  try {
+    const c = spCuts(), bpm = +$("trackBpm").value || track.bpm;
+    hearStop();
+    const loops = spLoops(c), brkLen = Math.round(c.brk * trackBarLen() * Math.min(quality, track.rate));
+    let want = loops.length;                 /* the overlay at the best rate that still leaves room for its loops (at least one) */
+    while (want > 1 && !ovFit(c.rest.length, track.rate, Array(want).fill(brkLen))) want--;
+    await overlayFrom(c.rest, track.rate, c.bars, bpm, { extra: Array(want).fill(brkLen) });
+    const n = await spDrumsIn(c, bpm, loops);
+    say($("spState"), `In the pack: the overlay (${c.bars} bars at ${(meta.overlay.rate / 1000).toFixed(2)} kHz) and ${n} of its ${loops.length} drum loop${loops.length > 1 ? "s" : ""} as breaks${n < loops.length ? " (the rest didn't fit: fewer bars, or a lower quality in step 3)" : ""}. Play a break in step 3 to hear the overlay under it.`);
+  } catch (e) { say($("spState"), e.message, true); }
+};
+$("spDrumsOnly").onclick = async () => {
+  try { const c = spCuts(); hearStop(); const n = await spDrumsIn(c, +$("trackBpm").value || track.bpm); say($("spState"), `${n} drum loop${n === 1 ? " is" : "s are"} in the pack.`); }
+  catch (e) { say($("spState"), e.message, true); }
+};
+$("spRestOnly").onclick = async () => {
+  try { const c = spCuts(); hearStop(); await overlayFrom(c.rest, track.rate, c.bars, +$("trackBpm").value || track.bpm); say($("spState"), `The overlay is in the pack: ${c.bars} bars.`); }
+  catch (e) { say($("spState"), e.message, true); }
+};
+
+/* audio x (at rate) -> the pack's overlay: levelled, at the best rate that still fits beside the breaks */
+async function overlayFrom(x, rate, bars, bpm, { keepLevel = false, extra = [] } = {}) {
+  if (!window.CHPK) throw new Error("the page is still loading");
+  if (bars < 1 || bars > OV_MAX_BARS) throw new Error(`an overlay is 1 to ${OV_MAX_BARS} bars`);
+  if (!keepLevel) x = level(x, rate);
+  const pick = ovFit(x.length, rate, extra) || ovFit(x.length, rate);
+  if (!pick) throw new Error("too long for the FM-1 beside these breaks: fewer bars, or take a break out");
+  if (pick.rate !== rate) {
+    const oc = new OfflineAudioContext(1, pick.len, pick.rate), ab = oc.createBuffer(1, x.length, rate);
+    ab.copyToChannel(x, 0); const n = oc.createBufferSource(); n.buffer = ab; n.connect(oc.destination); n.start();
+    x = (await oc.startRendering()).getChannelData(0).slice(0, pick.len);
+  }
+  OV.prev = meta.overlay || null;
+  meta.overlay = { rate: pick.rate, len: x.length, bpm, bars, data: CHPK.adpcmEncode(x) };
+  metaKeep(); overlayShow(); refresh();
+  return meta.overlay;
+}
+
+/* ---------------------------------------------------------------- the overlay's editor and its preview */
+const OV = { base: null, pcm: null, buf: null, bars: 0, rate: 0, bpm: 0, out: null, segs: new Map(), solo: null, prev: null, raf: 0, head: null };
+const ovOut = () => {
+  if (!OV.out) { OV.out = audio().createGain(); OV.out.connect(audio().destination); }
+  OV.out.gain.value = (+$("ovMix").value) / 100;
+  return OV.out;
+};
+function ovLoad() {                          /* the pack's overlay into the editor (as it is now: no changes) */
+  const o = meta && meta.overlay;
+  $("ovNone").classList.toggle("hidden", !!o); $("ovEd").classList.toggle("hidden", !o);
+  if (!o) { OV.base = OV.pcm = OV.buf = null; ovQuiet(); ovSoloStop(); return; }
+  if (OV.base && OV.base.data === o.data) return;
+  OV.base = { data: o.data, pcm: CHPK.adpcmDecode(o.data, o.len), rate: o.rate, bars: o.bars, bpm: o.bpm };
+  $("ovEFrom").innerHTML = [...Array(o.bars).keys()].map((b) => `<option value="${b}">${b + 1}</option>`).join("");
+  $("ovEFrom").value = "0";
+  $("ovELen").innerHTML = barChoices(o.bars, 0) + (OV_BARS.includes(o.bars) ? "" : `<option>${o.bars}</option>`);
+  $("ovELen").value = String(o.bars);
+  $("ovEShift").value = "0"; $("ovEGain").value = "0"; $("ovESeam").value = "0";
+  ovBuild(false);
+}
+function ovParams() {
+  const B = OV.base, from = +$("ovEFrom").value || 0;
+  const bars = Math.max(1, Math.min(+$("ovELen").value || 1, B.bars - from, OV_MAX_BARS));
+  return { from, bars, shift: +$("ovEShift").value || 0, gain: +$("ovEGain").value || 0, seam: +$("ovESeam").value || 0 };
+}
+const ovChanged = (q) => q.from !== 0 || q.bars !== OV.base.bars || q.shift || q.gain || q.seam;
+function ovBuild(dirty = true) {             /* the base, edited: its bars kept, shifted, louder or softer, its seam faded */
+  const B = OV.base, q = ovParams(), N = B.pcm.length, bar = N / B.bars;
+  const len = Math.round(q.bars * bar), start = Math.round(q.from * bar + q.shift * B.rate / 1000), k = Math.pow(10, q.gain / 20);
+  const at = (i) => B.pcm[((start + i) % N + N) % N];
+  const y = new Float32Array(len);
+  let peak = 0;
+  for (let i = 0; i < len; i++) { y[i] = at(i) * k; peak = Math.max(peak, Math.abs(y[i])); }
+  const S = Math.min(Math.round(q.seam * B.rate / 1000), len >> 2);
+  for (let i = 0; i < S; i++) {              /* the loop's end into what comes before its start: no click where it wraps */
+    const f = (i + 1) / (S + 1), j = len - S + i;
+    y[j] = y[j] * (1 - f) + at(i - S) * k * f;
+  }
+  if (peak > 1) for (let i = 0; i < len; i++) y[i] = Math.max(-1, Math.min(1, y[i]));
+  OV.pcm = y; OV.bars = q.bars; OV.rate = B.rate; OV.bpm = B.bpm;
+  OV.buf = audio().createBuffer(1, len, B.rate); OV.buf.copyToChannel(y, 0);
+  const changed = ovChanged(q);
+  $("ovSave").disabled = !changed; $("ovReset").disabled = !changed && !OV.prev;
+  $("ovFacts").innerHTML = `<b>${q.bars} bar${q.bars > 1 ? "s" : ""}</b>${changed ? ` (bars ${q.from + 1}–${q.from + q.bars} of ${B.bars}${q.shift ? `, ${q.shift > 0 ? "+" : ""}${q.shift} ms` : ""}${q.gain ? `, ${q.gain > 0 ? "+" : ""}${q.gain} dB` : ""})` : ""}
+    · ${(len / B.rate).toFixed(2)} s at ${(B.rate / 1000).toFixed(2)} kHz · ${(CHPK.overlayBytes({ len }) / 1024).toFixed(0)} KB on the FM-1${peak > 1 ? ' · <span class="bad">clips: less gain</span>' : ""}${changed ? " · <b>changed, not kept yet</b>" : ""}`;
+  ovDraw();
+  if (dirty) say($("ovState"), "");
+}
+function ovDraw() {
+  if (!OV.base) return;
+  const B = OV.base, q = ovParams(), h = OV.head, a = ctx && ctx.currentTime;
+  let at = -1;
+  if (h && a >= h.t) { const p = Math.min(1, (a - h.t) / h.dur); at = (q.from + ((h.k + p) % q.bars)) / B.bars; }
+  waveBars($("ovWave"), B.pcm, B.bars, { lo: q.from / B.bars, hi: (q.from + q.bars) / B.bars, at });
+}
+function ovTick() {                          /* the playhead, while something plays the overlay */
+  ovDraw();
+  OV.raf = OV.head ? requestAnimationFrame(ovTick) : 0;
+}
+function ovHead(k, t, dur) {
+  if (!(OV.solo || player.on || packPlayer.on)) return;   /* (a bar scheduled before a stop) */
+  OV.head = { k, t, dur }; if (!OV.raf) OV.raf = requestAnimationFrame(ovTick);
+}
+
+/* a preview's bar k starts at time t and lasts dur: the overlay's bar k % bars under it, at the preview's tempo */
+function ovBar(p, k, t, dur) {
+  if (!OV.buf || !$("ovUnder").checked || (p !== player && p !== packPlayer)) return;
+  const c = audio(), buf = OV.buf, barSrc = buf.duration / OV.bars, rate = barSrc / dur, h = 0.004;
+  const off = (((k % OV.bars) * barSrc - h * rate) % buf.duration + buf.duration) % buf.duration;
+  const s = c.createBufferSource(), g = c.createGain(), t0 = Math.max(c.currentTime, t - h);
+  s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.connect(g); g.connect(ovOut());
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t + h);           /* a 4 ms crossfade over each bar line */
+  g.gain.setValueAtTime(1, t + dur - h); g.gain.linearRampToValueAtTime(0, t + dur + h);
+  s.start(t0, off); s.stop(t + dur + h + 0.02);
+  const list = (OV.segs.get(p) || []).filter((x) => x.end > c.currentTime);
+  list.push({ s, g, end: t + dur + h }); OV.segs.set(p, list);
+  setTimeout(() => ovHead(k % OV.bars, t, dur), Math.max(0, (t - c.currentTime) * 1000));
+}
+function ovQuiet(p) {                        /* a preview stopped: its overlay out (20 ms) */
+  const c = ctx; if (!c) return;
+  for (const [q, list] of OV.segs) {
+    if (p && q !== p) continue;
+    for (const { s, g } of list) try {
+      g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(g.gain.value, c.currentTime);
+      g.gain.linearRampToValueAtTime(0, c.currentTime + 0.02); s.stop(c.currentTime + 0.03);
+    } catch (e) { /* done */ }
+    OV.segs.delete(q);
+  }
+  if (!OV.solo && !(player.on || packPlayer.on)) OV.head = null;
+}
+function ovSoloStop() {
+  if (OV.solo) { try { OV.solo.stop(); } catch (e) { /* done */ } OV.solo = null; $("ovSolo").textContent = "Hear it alone"; }
+  if (!(player.on || packPlayer.on)) OV.head = null;
+}
+$("ovSolo").onclick = () => {                /* alone, at its own tempo, looped */
+  if (OV.solo) return ovSoloStop();
+  if (!OV.buf) return;
+  player.stop(); packPlayer.stop(); hearStop();
+  const c = audio(); c.resume();
+  const s = c.createBufferSource(), t = c.currentTime + 0.03, dur = OV.buf.duration / OV.bars;
+  s.buffer = OV.buf; s.loop = true; s.connect(ovOut()); s.start(t);
+  OV.solo = s; $("ovSolo").textContent = "Stop";
+  const bar = () => { if (OV.solo !== s) return; const k = Math.floor((c.currentTime - t) / dur); ovHead(((k % OV.bars) + OV.bars) % OV.bars, t + k * dur, dur); setTimeout(bar, dur * 1000 / 2); };
+  bar();
+};
+$("ovMix").oninput = () => { if (OV.out) OV.out.gain.setTargetAtTime((+$("ovMix").value) / 100, audio().currentTime, 0.02); };
+$("ovUnder").onchange = (e) => { if (!e.target.checked) { ovQuiet(); } };
+for (const id of ["ovEFrom", "ovELen", "ovEShift", "ovEGain", "ovESeam"]) $(id).addEventListener("change", () => {
+  if (id === "ovEFrom") {                    /* the bars left from there */
+    const m = Math.min(OV_MAX_BARS, OV.base.bars - +$("ovEFrom").value), was = +$("ovELen").value;
+    $("ovELen").innerHTML = barChoices(m, 0) + (OV_BARS.includes(m) ? "" : `<option>${m}</option>`);
+    $("ovELen").value = String(OV_BARS.includes(Math.min(m, was)) || Math.min(m, was) === m ? Math.min(m, was) : bestBars(m, was));
+  }
+  ovBuild();
+});
+$("ovEShift").addEventListener("input", () => ovBuild()); $("ovEGain").addEventListener("input", () => ovBuild());
+$("ovSave").onclick = async () => {          /* the changes into the pack (as heard: no levelling again) */
+  try {
+    const q = ovParams();
+    await overlayFrom(OV.pcm, OV.rate, q.bars, OV.bpm, { keepLevel: true });
+    say($("ovState"), "Kept: the pack's overlay is this one now.");
+  } catch (e) { say($("ovState"), e.message, true); }
+};
+$("ovReset").onclick = () => {
+  if (ovChanged(ovParams())) { OV.base = null; ovLoad(); say($("ovState"), "Back as it was."); return; }
+  if (OV.prev) { meta.overlay = OV.prev; OV.prev = null; metaKeep(); overlayShow(); refresh(); say($("ovState"), "The overlay before is back."); }
+};
+$("ovDel").onclick = () => { OV.prev = meta.overlay; meta.overlay = null; metaKeep(); overlayShow(); refresh(); say($("ovState"), ""); };
+
+/* an overlay from an audio file: as many whole bars as it holds at the tempo given (the pack's first break's) */
+async function ovFromFile(f) {
+  const st = $("ovEd").classList.contains("hidden") ? $("ovNone").querySelector(".state") : $("ovState");
+  try {
+    const ab = await audio().decodeAudioData(await f.arrayBuffer());
+    const n = ab.length, x = new Float32Array(n);
+    for (let c = 0; c < ab.numberOfChannels; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
+    const guess = pack.length ? pack[0].bpm : 170;
+    const bpm = +prompt("Its tempo (BPM)? It is cut to whole bars at this tempo (as many as fit the FM-1, up to 32).", guess.toFixed(2));
+    if (!(bpm >= 40 && bpm <= 300)) return;
+    const barS = 240 / bpm, held = Math.floor(n / ab.sampleRate / barS + 0.05);
+    if (held < 1) throw new Error("shorter than a bar at that tempo");
+    let bars = bestBars(held, OV_MAX_BARS);
+    while (bars > 1 && !ovFit(Math.round(bars * barS * ab.sampleRate), ab.sampleRate)) bars = bestBars(bars - 1, bars - 1);
+    const cut = BEATS.seamless(x, ab.sampleRate, 0, Math.min(n / ab.sampleRate, bars * barS));
+    await overlayFrom(cut, ab.sampleRate, bars, bpm);
+    say($("ovState"), `The overlay is ${f.name}: ${bars} bars at ${bpm.toFixed(2)} BPM.`);
+  } catch (e) { say(st, "That file didn't work: " + esc(e.message), true); }
+}
+$("ovFile").onclick = $("ovFile2").onclick = () => $("ovFileIn").click();
+$("ovFileIn").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) ovFromFile(f); };
+window.addEventListener("pack-ready", () => setTimeout(ovLoad, 0));
+if (window.CHPK && meta) ovLoad();
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+# CHOPPAH: SELECT steps through every break, and each one sounds (the 8 of breaks/breaks.txt), round to the first again.
+# The name shows at once (amber), the break itself comes in at the next bar
+wait 2600
+tap PLAY
+wait 600
+shot a_start.png
+turn SELECT 1
+wait 60
+shot a_next.png
+wait 340
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_00.png
+turn SELECT 1
+wait 400
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_01.png
+turn SELECT 1
+wait 400
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_02.png
+turn SELECT 1
+wait 400
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_03.png
+turn SELECT 1
+wait 400
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_04.png
+turn SELECT 1
+wait 400
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_05.png
+turn SELECT 1
+wait 400
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_06.png
+turn SELECT 1
+wait 400
+peakreset
+wait 1200
+expect peak_db_min -30
+shot a_07.png

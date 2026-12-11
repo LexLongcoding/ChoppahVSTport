@@ -1,0 +1,73 @@
+# CHOPPAH: a controller that sends CC only (issue #6, a JAMJUM JP-1's encoders and buttons): CC 40 the break by its
+# value, CC 41 the pattern, CC 42 / 43 the next or previous break / pattern, CC 44 PLAY, CC 50-60 the black keys held;
+# MMC PLAY and STOP over USB
+#   app/build/host/choppah_host tests/scenarios/midi_cc.txt app/build/scenarios
+wait 2600
+tap HOME
+wait 100
+expect brk 0
+# CC 42: the next break, the one before
+midi USB B0 2A 7F
+wait 60
+expect brk 1
+midi USB B0 2A 00
+wait 60
+expect brk 0
+# CC 40: the break by the value (127: the last), the same value again changes nothing
+midi USB B0 28 7F
+wait 60
+expect brk 4
+midi USB B0 28 00
+wait 60
+expect brk 0
+# CC 41: the pattern by the value; CC 43 the next and the one before (round)
+midi USB B0 29 7F
+wait 60
+expect pattern 15
+midi USB B0 2B 7F
+wait 60
+expect pattern 0
+midi USB B0 2B 00
+wait 60
+expect pattern 15
+midi USB B0 29 00
+wait 60
+expect pattern 0
+# CC 44: PLAY as the button (a press is the value rising past 64)
+midi USB B0 2C 7F
+wait 100
+expect playing 1
+midi USB B0 2C 7F
+wait 100
+expect playing 1
+midi USB B0 2C 00
+midi USB B0 2C 7F
+wait 100
+expect playing 0
+# MMC PLAY and STOP (any device id)
+sysex F0 7F 7F 06 02 F7
+wait 100
+expect playing 1
+sysex F0 7F 7F 06 02 F7
+wait 100
+expect playing 1
+sysex F0 7F 00 06 01 F7
+wait 100
+expect playing 0
+# CC 50-60: the black keys, held while 64..127 (HOME: the performance pads)
+tap PLAY
+wait 300
+midi USB B0 32 7F
+wait 60
+expect pads 1
+midi USB B0 32 00
+wait 60
+expect pads 0
+midi USB B0 3C 7F
+wait 60
+expect pads 1024
+midi USB B0 3C 00
+wait 60
+expect pads 0
+tap PLAY
+wait 200

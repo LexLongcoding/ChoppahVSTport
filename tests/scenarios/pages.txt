@@ -1,0 +1,65 @@
+# CHOPPAH: every page button, and HOME's available parts (LOOP only for pack breaks): each one says the button and
+# the part in the header (as its tabs show), and lights its button
+#   app/build/host/choppah_host tests/scenarios/pages.txt app/build/scenarios
+wait 2600
+expect page 0
+tap HOME
+wait 120
+expect page 10
+shot n_split.png
+tap HOME
+wait 120
+expect page 1
+shot n_arp.png
+tap HOME
+wait 120
+expect page 0
+shot n_home.png
+tap FX
+wait 120
+expect page 2
+shot n_fx.png
+# FX again: the next slot (A-49c: a slot's parts are SELECT's)
+tap FX
+wait 120
+expect fx_focus 1
+expect fx_page 0
+shot n_fx2.png
+tap GLO
+wait 120
+expect page 3
+shot n_glo.png
+tap GLO
+wait 120
+expect gpage 1
+shot n_glo2.png
+turn SELECT 1 10
+wait 120
+expect gpage 3
+shot n_glo3.png
+tap EDIT
+wait 120
+expect page 4
+expect ed_lvl 0
+shot n_edit.png
+tap LFO
+wait 120
+expect page 5
+shot n_lfo.png
+tap LFO
+wait 120
+shot n_lfo2.png
+tap ENV
+wait 120
+expect page 8
+shot n_env.png
+wait 1500
+shot n_env_later.png
+tap SEQ
+wait 120
+expect page 6
+shot n_seq.png
+tap SEQ
+wait 120
+expect seq_lane 1
+shot n_seq2.png

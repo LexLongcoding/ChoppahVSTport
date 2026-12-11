@@ -1,0 +1,225 @@
+# CHOPPAH: EDIT, the session editor (docs/PRD_TAKE_EDITOR.md). A take recorded (hits, a held key, a pad, the DJ
+# filter turned), then EDIT: SESSION with the pattern framed, SELECT walks the patterns, EDIT zooms into PATTERN, BAR,
+# EVENT, SEL + EDIT out; SEL + SELECT the lane in focus; a hit's slice, nudge and length changed, copied and deleted;
+# an empty 16th gets a hit; a bar copied to the next; PATTERN's DOUBLE; SESSION's COPY into the next empty pattern.
+#   app/build/host/choppah_host tests/scenarios/edit.txt app/build/scenarios
+wait 2600
+tap REC
+wait 50
+tap PLAY
+wait 50
+expect rec_on 1
+wait 200
+tapkey w3
+wait 250
+tapkey w5
+wait 250
+key w8 down
+wait 300
+key w8 up
+wait 200
+key b2 down
+wait 200
+key b2 up
+turn K2 20 20
+wait 700
+tap REC
+wait 100
+expect rec_on 0
+tap PLAY
+wait 200
+# EDIT: the 128-bar session, sixteen fixed eight-bar pattern slots
+tap EDIT
+wait 150
+expect page 4
+expect ed_lvl 0
+expect ed_pat 0
+expect ed_session_bar 0
+expect ed_zoom 0
+shot ed_session_128.png
+# SELECT walks absolute bars, not just the sixteen pattern headers.
+turn SELECT 8 10
+wait 50
+expect ed_session_bar 8
+expect ed_pat 1
+expect ed_bar 0
+turn SELECT 119 10
+wait 50
+expect ed_session_bar 127
+expect ed_pat 15
+expect ed_bar 7
+turn SELECT 1 10
+wait 50
+expect ed_session_bar 127
+# ALGORITHM zooms to a 16-bar page. Page 8 is the final 16 bars (113-128).
+turn ALGO 3 10
+wait 50
+expect ed_zoom 3
+shot ed_session_page8.png
+# All eight 16-bar pages are addressable; check each page boundary.
+turn SELECT -111 10
+wait 50
+expect ed_session_bar 16
+expect ed_pat 2
+turn SELECT 16 10
+wait 50
+expect ed_session_bar 32
+turn SELECT 16 10
+wait 50
+expect ed_session_bar 48
+turn SELECT 16 10
+wait 50
+expect ed_session_bar 64
+turn SELECT 16 10
+wait 50
+expect ed_session_bar 80
+turn SELECT 16 10
+wait 50
+expect ed_session_bar 96
+turn SELECT 16 10
+wait 50
+expect ed_session_bar 112
+turn SELECT 15 10
+wait 50
+expect ed_session_bar 127
+# The final bar is clamped; REC remains immediately before bar 1.
+turn SELECT 1 10
+wait 50
+expect ed_session_bar 127
+turn SELECT -127 10
+wait 50
+expect ed_session_bar 0
+turn SELECT -1 10
+wait 50
+expect ed_rec 1
+turn SELECT 1 10
+wait 50
+expect ed_rec 0
+expect ed_session_bar 0
+turn ALGO -3 10
+wait 50
+expect ed_zoom 0
+# PATTERN: its bars; NEXT is edited here (SESSION's K2 selects the playback route)
+tap EDIT
+wait 100
+expect ed_lvl 1
+expect ed_bar 0
+expect ed_next 0
+turn K2 1 10
+wait 50
+expect ed_next 1
+turn K2 -1 10
+wait 50
+expect ed_next 0
+shot ed_pattern.png
+tapkey w1
+wait 50
+expect ed_bar 1
+tapkey w0
+wait 50
+expect ed_bar 0
+# BAR: its 16ths
+tap EDIT
+wait 100
+expect ed_lvl 2
+shot ed_bar.png
+# the default track in focus is SLICES (the former HITS lane)
+expect ed_focus 2
+shot ed_bar_hits.png
+# EVENT: the 16th framed (empty), then SELECT to the bar's first hit after it
+tap EDIT
+wait 100
+expect ed_lvl 3
+expect ed_on 0
+turn SELECT 1 10
+wait 50
+expect ed_on 1
+shot ed_event.png
+# its slice: a white key
+tapkey w10
+wait 100
+# NUDGE, LENGTH
+turn K2 2 10
+wait 50
+turn K3 3 10
+wait 50
+shot ed_event_edited.png
+# SEL + K4 right: copied to the next 16th; left: away
+press SEL
+turn K4 1 10
+release SEL
+wait 50
+press SEL
+turn K4 -1 10
+release SEL
+wait 50
+# the next event (SELECT), then back
+turn SELECT 1 10
+wait 50
+turn SELECT -1 10
+wait 50
+# SEL + EDIT: out to BAR; an empty 16th, EDIT: K1 adds a hit
+press SEL
+tap EDIT
+release SEL
+wait 50
+expect ed_lvl 2
+tapkey w15
+wait 50
+expect ed_step 15
+tap EDIT
+wait 50
+expect ed_lvl 3
+expect ed_on 0
+turn K1 1 10
+wait 50
+expect ed_on 1
+shot ed_added.png
+# BAR: SEL + K3 right copies the bar to the next
+press SEL
+tap EDIT
+release SEL
+wait 50
+press SEL
+turn K3 1 10
+release SEL
+wait 50
+# PATTERN: DOUBLE (K4 picks it first), SEL + K4 does it
+press SEL
+tap EDIT
+release SEL
+wait 50
+expect ed_lvl 1
+expect ed_bars 2
+# K4 chooses the tool; SEL + K4 runs it. EDIT opens with CLEAR TRACK, so step back to DOUBLE.
+turn K4 -1 10
+press SEL
+turn K4 1 10
+release SEL
+wait 50
+expect ed_bars 4
+shot ed_doubled.png
+# SESSION: COPY into the next empty pattern, chained after
+press SEL
+tap EDIT
+release SEL
+wait 50
+expect ed_lvl 0
+press SEL
+turn K4 1 10
+release SEL
+wait 50
+expect ed_next 1
+# SELECT advances absolute session bars: P2 starts at bar 9, not bar 2.
+turn SELECT 8 10
+wait 50
+expect ed_pat 1
+expect ed_bars 4
+expect ed_next 0
+shot ed_copied.png
+# played back, the view follows
+tap PLAY
+wait 1500
+shot ed_playing.png
+tap PLAY
+wait 200

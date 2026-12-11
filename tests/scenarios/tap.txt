@@ -1,0 +1,101 @@
+# CHOPPAH: tap tempo on ENV (a white key tap takes ~90 ms here: 285 ms between = 375 ms a beat), K4 the click's level (0 off). The tempo
+# follows from the second tap (the mean of the last eight); a 2 s pause starts again; K1 / K2 set it, K3 halves or
+# doubles. Hold SEL to show the current page's combinations full screen; release to return.
+#   app/build/host/choppah_host tests/scenarios/tap.txt app/build/scenarios
+wait 2600
+tap PLAY
+wait 300
+tap ENV
+wait 100
+expect page 8
+tap ENV
+wait 420
+tap ENV
+wait 100
+expect_bpm 119 121
+shot t_two.png
+wait 2500
+tapkey w0
+wait 285
+tapkey w5
+wait 285
+tapkey w9
+wait 285
+tapkey w12
+wait 285
+tapkey w3
+wait 285
+tapkey w7
+wait 60
+shot t_flash.png
+wait 40
+expect_bpm 159 161
+shot t_tap_page.png
+turn K3 -1 10
+wait 100
+expect_bpm 79 81
+turn K3 1 10
+turn ALGO 1 10
+wait 200
+expect brk 1
+turn K1 2 10
+turn K2 -5 10
+wait 100
+expect_bpm 161 162
+tap HOME
+wait 200
+expect page 0
+shot t_home_after.png
+press SEL
+wait 200
+expect help 1
+expect_bpm 161 162
+release SEL
+wait 200
+expect help 0
+press SEL
+turn SELECT 1 10
+release SEL
+wait 200
+expect help 0
+press SEL
+wait 100
+expect help 1
+tap HOME
+release SEL
+wait 100
+expect help 0
+tap ENV
+wait 1000
+shot t_swing1.png
+wait 130
+shot t_swing2.png
+tap ENV
+wait 60
+shot t_ripple.png
+tap LFO
+turn K1 -50 10
+wait 300
+peakreset
+wait 1000
+expect peak_db_max -60
+tap ENV
+turn K4 20 10
+wait 100
+shot t_click.png
+peakreset
+wav click.wav
+wait 1500
+expect peak_db_min -22
+wavstop
+turn K4 -10 10
+wait 100
+peakreset
+wait 1500
+expect peak_db_max -21
+expect peak_db_min -25
+turn K4 -10 10
+wait 100
+peakreset
+wait 1000
+expect peak_db_max -60

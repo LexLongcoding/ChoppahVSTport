@@ -1,0 +1,179 @@
+# CHOPPAH: SELECT picks the page menu; ALGORITHM changes the break except on EDIT (timeline zoom; SCRATCH jog outside EDIT).
+# PRESETS keeps its page-specific task; SEL + PRESETS is the pattern on other pages;
+# the SEQ drum lanes' K1-K4 (FILL, ROTATE, CLR / 4X4, COPY); SEL + SAVE undoes (and redoes); HOME K3 FX, K4
+# COMPLEXITY; holding SEL shows full-screen current-page combinations; the drums' route lives on the MIXER only
+#   app/build/host/choppah_host tests/scenarios/controls.txt app/build/scenarios
+wait 2600
+tap GLO
+wait 100
+expect page 3
+expect gpage 0
+# GLOBAL's accordion: CONNECT (MIDI, CHANNEL, LINK), PLAY (PITCH, VOICES), SYSTEM, PACK; SELECT stops at its ends, GLO
+# again opens the next section
+turn SELECT 1 10
+wait 100
+expect gpage 2
+expect brk 0
+turn SELECT 1 10
+wait 100
+expect gpage 5
+turn SELECT 1 10
+wait 100
+expect gpage 1
+turn SELECT 1 10
+wait 100
+expect gpage 3
+turn SELECT 1 10
+wait 100
+expect gpage 4
+turn SELECT 1 10
+wait 100
+expect gpage 4
+turn SELECT -9 10
+wait 100
+expect gpage 0
+turn SELECT -1 10
+wait 100
+expect gpage 0
+tap GLO
+wait 100
+expect gpage 1
+tap GLO
+wait 100
+expect gpage 4
+tap GLO
+wait 100
+expect gpage 6
+tap GLO
+wait 100
+expect gpage 0
+tap HOME
+wait 100
+turn ALGO 1 10
+wait 300
+expect brk 1
+expect brk_next -1
+# ALGORITHM selects the break on HOME here, even while SEL is held.
+press SEL
+turn ALGO -1 10
+release SEL
+wait 300
+expect brk 0
+# PRESETS now keeps its page task (pattern) and must not change the break.
+turn PRESET 1 10
+wait 100
+expect brk 0
+expect pattern 1
+tap GLO
+wait 100
+expect page 3
+turn ALGO 1 10
+wait 300
+expect brk 1
+expect pattern 1
+tap FX
+wait 100
+turn ALGO 1 10
+wait 300
+expect brk 2
+press SEL
+turn PRESET 1 10
+release SEL
+wait 100
+expect pattern 2
+tap SEQ
+wait 100
+expect page 6
+expect seq_lane 0
+tap SEQ
+tap SEQ
+wait 100
+expect seq_lane 2
+turn K1 4 10
+wait 100
+expect lane_kick 4369
+turn K2 1 10
+wait 100
+expect lane_kick 8738
+shot q_fill.png
+turn K3 -1 10
+wait 100
+expect lane_kick 0
+press SEL
+tap SAVE
+release SEL
+wait 100
+expect lane_kick 8738
+press SEL
+tap SAVE
+release SEL
+wait 100
+expect lane_kick 0
+press SEL
+tap SAVE
+release SEL
+wait 100
+expect lane_kick 8738
+# ALGORITHM is global: MIXER, ARP and TAP use the same break selector.
+tap LFO
+wait 100
+turn ALGO 1 10
+wait 300
+expect brk 3
+tap ARP
+wait 100
+turn ALGO 1 10
+wait 300
+expect brk 4
+tap ENV
+wait 100
+turn ALGO 1 10
+wait 300
+expect brk 0
+# ALGORITHM never changes tempo; tempo remains on TAP's K1 / K2.
+expect_bpm 159 161
+tap HOME
+wait 100
+turn K3 -10 10
+turn K4 12 10
+wait 300
+shot h_k34.png
+press SEL
+wait 300
+expect help 1
+shot sel_help.png
+release SEL
+wait 200
+expect help 0
+tap LFO
+tap LFO
+wait 100
+press SEL
+tap EDIT
+release SEL
+wait 100
+expect page 4
+expect ed_lvl 0
+tap FX
+wait 100
+press SEL
+wait 300
+shot sel_help_fx.png
+release SEL
+wait 200
+tap HOME
+wait 150
+expect page 0
+shot pg_home.png
+tap HOME
+wait 150
+expect page 10
+shot pg_split.png
+press HOME
+tap PLAY
+release HOME
+wait 150
+expect page 10
+tap ARP
+wait 150
+expect page 9

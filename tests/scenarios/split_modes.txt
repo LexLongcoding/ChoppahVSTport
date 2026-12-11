@@ -1,0 +1,133 @@
+# CHOPPAH: the split's MODE (PRD S-035..S-040). HOME's SPLIT part: K1 OFF, BAR (1.5's split, first), BEAT, ROLES,
+# PHRASE, ROULETTE; SEL + K1 the mode's option, SEL + K2 B's tempo, SEL + K3 its pitch, SEL + K4 its level.
+#   app/build/host/choppah_host tests/scenarios/split_modes.txt app/build/scenarios
+wait 2600
+tap HOME
+wait 300
+expect page 10
+expect split 0
+listen
+# K1: BAR first, as the split was
+turn K1 1 10
+wait 600
+expect split 1
+expect split_mode 0
+expect split_at 8
+expect nslices 16
+expect brk_len 73134
+said SPLIT BAR
+# BEAT: the quarters take turns; the markers stay 8 a bar
+turn K1 1 10
+wait 600
+expect split_mode 1
+expect split_opt 0
+expect split_at 8
+expect nslices 16
+expect brk_len 73134
+shot spm_beat.png
+press SEL
+turn K1 1 10
+release SEL
+wait 600
+expect split_opt 1
+said OPTION 1/2
+# ROLES: the option back to its first (SNARES); the bars keep their length
+turn K1 1 10
+wait 600
+expect split_mode 2
+expect split_opt 0
+expect brk_len 73134
+expect split_at 8
+shot spm_roles.png
+press SEL
+turn K1 3 10
+release SEL
+wait 600
+expect split_opt 3
+said OPTION KICKS + SNARES
+# PHRASE A A A B: bar 4 is B, the rest A
+turn K1 1 10
+wait 600
+expect split_mode 3
+tap PLAY
+wait 700
+expect half 0
+wait 1412
+expect half 0
+wait 1412
+expect half 0
+wait 1412
+expect half 1
+shot spm_phrase.png
+wait 1412
+expect half 0
+# a key latches its bar; SEL + a key: the phrase again
+tapkey w12
+wait 2900
+expect half_ask 1
+expect half 1
+press SEL
+tapkey w5
+release SEL
+wait 3000
+expect half_ask -1
+tap PLAY
+wait 300
+# B's own (PHRASE plays BAR's layout): KEEP PITCH keeps A's bar; B LEADS takes B's (Drummer, the slower: longer); MIDDLE between
+press SEL
+turn K2 1 10
+release SEL
+wait 600
+expect split_tempo 1
+expect brk_len 73134
+press SEL
+turn K2 2 10
+release SEL
+wait 600
+expect split_tempo 3
+expect brk_len >100000
+expect brk_bpm <10500
+press SEL
+turn K2 -1 10
+release SEL
+wait 600
+expect split_tempo 2
+expect brk_len >80000
+expect brk_len <100000
+# B PITCH and LEVEL: +5 st; the level from 0 dB down past -12 to AUTO
+press SEL
+turn K3 5 10
+turn K4 -13 10
+release SEL
+wait 600
+expect split_pitch 5
+expect split_gain -128
+said B LEVEL AUTO
+press SEL
+turn K4 1 10
+release SEL
+expect split_gain -12
+# the foot names SEL's knobs while it is held
+press SEL
+wait 200
+shot spm_sel.png
+release SEL
+# ROULETTE every 4 bars: a new B, said
+turn K1 1 10
+wait 600
+expect split_mode 4
+press SEL
+turn K1 1 10
+release SEL
+expect split_opt 1
+listen
+tap PLAY
+wait 7500
+said ROULETTE
+tap PLAY
+wait 600
+# K1 down to OFF: one break again
+turn K1 -5 10
+wait 600
+expect split 0
+expect split_at 0

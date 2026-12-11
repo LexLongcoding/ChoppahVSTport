@@ -1,0 +1,75 @@
+# CHOPPAH: the FX chain, an accordion (PRD A-49c). FX opens it; SELECT walks one list (CHAIN, each slot and, when
+# it is on, its parts), FX again jumps to the next slot, PRESETS its effect, K1-K4 its settings and mix (on CHAIN each
+# slot's mix), SEL + FX switches it on or bypasses it (it opens or folds), FX held + SELECT moves it along; the
+# MIXER's K4 FX fades the whole chain
+#   app/build/host/choppah_host tests/scenarios/fxchain.txt app/build/scenarios
+wait 2600
+tap PLAY
+wait 400
+tap FX
+wait 300
+shot c_default.png
+expect fx_focus 0
+press SEL
+tap FX
+release SEL
+wait 200
+expect fx_focus 0
+turn K2 -8 10
+wait 300
+shot c_crunch_on.png
+tap FX
+turn PRESET 2 10
+wait 200
+turn K1 -10 10
+turn K2 15 10
+wait 300
+shot c_drive.png
+tap FX
+turn PRESET 2 10
+wait 200
+expect fx_focus 2
+press FX
+turn SELECT -1 10
+release FX
+wait 300
+expect fx_focus 1
+shot c_moved.png
+# SELECT walks the list: slot 2's parts (MAIN, MORE, MOD), then slot 3
+turn SELECT 1 10
+wait 100
+expect fx_focus 1
+expect fx_page 1
+turn SELECT 2 10
+wait 100
+expect fx_focus 2
+expect fx_page 0
+# FX: the next slot's head
+tap FX
+wait 100
+expect fx_focus 3
+# back past the first slot: CHAIN, K1-K4 each slot's mix
+turn SELECT -20 10
+wait 200
+expect fx_chain 1
+turn K1 -25 10
+wait 300
+expect fx1_mix 64
+shot c_chain.png
+tap FX
+wait 100
+expect fx_chain 0
+expect fx_focus 0
+peakreset
+wav fx_chain.wav
+wait 2000
+expect peak_db_min -30
+wavstop
+# FX: ROUTE's MASTER K1 (LFO, LFO again, SELECT to MASTER), the whole chain against the dry sound
+tap LFO
+tap LFO
+wait 200
+turn SELECT 4 10
+turn K1 -50 10
+wait 300
+shot c_fx0.png

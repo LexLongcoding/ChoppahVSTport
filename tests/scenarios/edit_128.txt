@@ -1,0 +1,66 @@
+# 128-bar session slots stay fixed even when the pattern is shorter than eight bars.
+wait 2600
+tap EDIT
+wait 100
+expect page 4
+expect ed_lvl 0
+expect ed_session_bar 0
+# Open P1 and verify every supported pattern length.
+tap EDIT
+wait 100
+expect ed_lvl 1
+expect ed_pat 0
+expect ed_pat_bars 2
+turn K1 -1 10
+wait 50
+expect ed_pat_bars 1
+turn K1 1 10
+wait 50
+expect ed_pat_bars 2
+turn K1 1 10
+wait 50
+expect ed_pat_bars 4
+turn K1 1 10
+wait 50
+expect ed_pat_bars 8
+# Leave P1 short: bars 2-8 are blank, but P2 still starts at session bar 9.
+turn K1 -1 10
+wait 50
+expect ed_pat_bars 4
+turn K1 -1 10
+wait 50
+expect ed_pat_bars 2
+turn K1 -1 10
+wait 50
+expect ed_pat_bars 1
+press SEL
+tap EDIT
+release SEL
+wait 100
+expect ed_lvl 0
+expect ed_session_bar 0
+turn SELECT 8 10
+wait 50
+expect ed_session_bar 8
+expect ed_pat 1
+expect ed_bar 0
+turn SELECT 8 10
+wait 50
+expect ed_session_bar 16
+expect ed_pat 2
+# Restore P1 to its normal two-bar length for following host suites.
+turn SELECT -16 10
+wait 50
+expect ed_session_bar 0
+tap EDIT
+wait 100
+expect ed_lvl 1
+turn K1 1 10
+wait 50
+expect ed_pat_bars 2
+press SEL
+tap EDIT
+release SEL
+wait 100
+expect ed_lvl 0
+expect ed_session_bar 0

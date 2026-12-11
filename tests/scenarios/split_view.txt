@@ -1,0 +1,113 @@
+# CHOPPAH: the split view (PRD S-041). A slice of each of the split's breaks sounding at once (a key of A and one of B
+# held, either way round, or the same from MIDI) tears the key view on a diagonal on the black ground, A's loop top left,
+# B's bottom right; each time a loop comes round its waveform jerks and strips tear across the whole screen. At once (a
+# quick press too), on any page whose keys are the slices: HOME's full area, GLOBAL, ARP, HOME's SPLIT part (under the
+# waveform); then back to one key, the tears gone.
+wait 2600
+tap HOME
+wait 300
+expect page 10
+turn K1 1 10
+wait 400
+expect split 1
+turn K2 2 10
+wait 400
+tap HOME
+wait 150
+tap HOME
+wait 150
+tap HOME
+wait 300
+expect page 0
+tap PLAY
+wait 1200
+# one key of A: its own view, no split
+key w2 down
+wait 400
+expect key 2
+expect split_view 0
+# and one of B: both loop, the split view
+key w11 down
+wait 600
+expect key 2
+expect layer 11
+expect split_view 1
+expect split_glitch 1
+shot sv_home.png
+wait 70
+shot sv_home_shake.png
+# a page with the waveform on top: the view under it
+tap GLO
+wait 300
+expect split_view 1
+shot sv_glo.png
+# B let go: A's own view again, the pieces gone
+key w11 up
+wait 400
+expect layer -1
+expect split_view 0
+expect split_glitch 0
+shot sv_one.png
+key w2 up
+wait 400
+expect key -1
+# the other way round: B's key first, then A's
+tap HOME
+wait 300
+key w12 down
+wait 400
+key w4 down
+wait 600
+expect split_view 1
+shot sv_ba.png
+key w4 up
+key w12 up
+wait 400
+expect split_view 0
+# a quick one of each: the split view as soon as both sound (the voices start on the grid), no hold needed
+key w1 down
+wait 20
+key w9 down
+wait 200
+expect split_view 1
+shot sv_tap.png
+key w9 up
+key w1 up
+wait 400
+expect split_view 0
+# MIDI, no key held: slice 3 (D3) and slice 12 (B3); K1-K4 stay the page's
+midi USB 90 32 64
+wait 200
+midi USB 90 3B 64
+wait 600
+expect layer 11
+expect split_view 1
+shot sv_midi.png
+# on ARP too (its white keys are the slices)
+tap ARP
+wait 300
+expect page 9
+expect split_view 1
+shot sv_arp.png
+midi USB 80 3B 00
+midi USB 80 32 00
+wait 400
+expect split_view 0
+# HOME's SPLIT part: the lanes under the waveform
+midi USB 90 32 64
+wait 200
+midi USB 90 3B 64
+wait 400
+tap HOME
+wait 150
+tap HOME
+wait 300
+expect page 10
+expect split_view 1
+expect split_glitch 1
+shot sv_split_part.png
+midi USB 80 3B 00
+midi USB 80 32 00
+wait 400
+expect split_view 0
+expect split_glitch 0

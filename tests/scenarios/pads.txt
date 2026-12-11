@@ -1,0 +1,176 @@
+# CHOPPAH: each pad held shows its animation; K1-K4 tune it while held
+#   app/build/host/choppah_host tests/scenarios/pads.txt app/build/scenarios
+wait 2600
+tap PLAY
+wait 800
+peakreset
+key b0 down
+wait 250
+turn K2 10 10
+wait 300
+wait 350
+shot p_roll8.png
+key b0 up
+wait 250
+key b1 down
+wait 250
+turn K1 -1 10
+wait 300
+wait 350
+shot p_roll16.png
+key b1 up
+wait 250
+key b3 down
+wait 250
+turn K1 6 10
+wait 300
+wait 350
+shot p_rev.png
+key b3 up
+wait 250
+# GLITCH: from the next part; each part its treatment
+key b4 down
+wait 40
+shot p_glt_wait.png
+wait 600
+turn K3 4 10
+wait 300
+shot p_glt.png
+turn K1 -1 10
+wait 400
+shot p_glt16.png
+turn K1 1 10
+turn K3 -4 10
+key b4 up
+wait 250
+key b5 down
+wait 250
+wait 350
+shot p_half.png
+key b5 up
+wait 250
+# HALF SPEED's MODE: DOUBLE (x2, CHOP), then x3
+key b5 down
+wait 100
+turn K1 1 10
+wait 100
+key b5 up
+wait 300
+key b5 down
+wait 600
+shot p_dbl.png
+turn K2 1 10
+wait 400
+shot p_dbl3.png
+turn K2 -1 10
+key b5 up
+wait 250
+key b5 down
+wait 100
+turn K1 -1 10
+wait 100
+key b5 up
+wait 250
+key b6 down
+wait 250
+turn K2 2 10
+wait 300
+wait 350
+shot p_stop.png
+key b6 up
+wait 250
+# TAPE STOP's MODE: SCRATCH. Held, the hand stops the record; ALGORITHM moves it; another black key cuts
+key b6 down
+wait 100
+turn K1 1 10
+wait 100
+key b6 up
+wait 400
+key b6 down
+wait 300
+turn ALGO 6 20
+wait 40
+shot p_scratch.png
+turn ALGO -8 20
+wait 30
+shot p_scratch_back.png
+key b7 down
+turn ALGO 4 20
+wait 40
+shot p_scratch_cut.png
+key b7 up
+wait 200
+key b6 up
+wait 600
+key b6 down
+wait 100
+turn K1 -1 10
+wait 100
+key b6 up
+wait 250
+key b7 down
+wait 250
+turn K2 -4 10
+wait 300
+wait 350
+shot p_gate.png
+key b7 up
+wait 250
+# RANDOM: its MODE's three pictures (SHUFFLE the roulette, DRIFT the jumps, TWIST the reels), back to SHUFFLE
+key b8 down
+wait 250
+turn K3 5 10
+wait 300
+wait 350
+shot p_rnd.png
+turn K1 1 10
+turn K4 2 10
+wait 700
+shot p_rnd_drift.png
+turn K1 1 10
+wait 700
+shot p_rnd_twist.png
+turn K1 -2 10
+key b8 up
+wait 250
+key b9 down
+wait 250
+turn K2 20 10
+wait 300
+wait 350
+shot p_flt.png
+key b9 up
+wait 250
+key b10 down
+wait 250
+turn K2 8 10
+wait 300
+wait 350
+shot p_dub.png
+key b10 up
+wait 250
+shot p_after.png
+expect peak_db_min -30
+tap SAVE
+wait 50
+expect store_writes 2
+# the roll's pitch: 0.1 semitone a detent, 0.5 turned fast, -12 .. +12 a repeat
+key b0 down
+wait 100
+turn K3 1 10
+wait 50
+expect roll_pitch_x10 1
+turn K3 2 10
+wait 50
+expect roll_pitch_x10 3
+turn K3 -4 80
+wait 50
+expect roll_pitch_x10 -1
+turn K3 -100 10
+wait 50
+expect roll_pitch_x10 -120
+turn K3 300 10
+wait 50
+expect roll_pitch_x10 120
+shot r_pitch12.png
+key b0 up
