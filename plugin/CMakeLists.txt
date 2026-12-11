@@ -5,7 +5,7 @@
 #
 # The result: build/plugin/bin/CHOPPAH.vst3 (with the factory breaks in Contents/Resources/breaks).
 cmake_minimum_required(VERSION 3.15)
-project(choppah_plugin VERSION 0.1.3 LANGUAGES C CXX)
+project(choppah_plugin VERSION 0.1.4 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

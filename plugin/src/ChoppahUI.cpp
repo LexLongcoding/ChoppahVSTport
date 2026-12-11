@@ -609,7 +609,7 @@ protected:
     {
         const int k = sel_ < 0 ? 0 : sel_;
         label(x, y + 22, "SLICE", 10, DIM);
-        char n[8];
+        char n[12];
         std::snprintf(n, sizeof n, "%d", k + 1);
         label(x, y + 62, n, 44, AMBER);
         for (int i = 0; i < 16; i++) {          /* pick a slice */
@@ -769,10 +769,24 @@ protected:
         openFileBrowser(o);
     }
 
+    /* A point in the window -> the 1040x660 design. The picture is drawn on a canvas of the widget's size (scaled by
+     * getWidth() / W) and DPF shows that canvas stretched over the window's real size. Some hosts (Windows with display
+     * scaling, among others) give the window a size the widget hasn't been told of until the user resizes it: the
+     * picture still fills the window, so clicks are mapped through the same two steps, not through getWidth() alone. */
+    void toDesign(double px, double py, float &x, float &y) const
+    {
+        const float cw = (float)std::max(1u, getWidth()), ch = (float)std::max(1u, getHeight());
+        const Size<uint> ws = getWindow().getSize();
+        const float ww = ws.getWidth() ? (float)ws.getWidth() : cw, wh = ws.getHeight() ? (float)ws.getHeight() : ch;
+        const float s = cw / W;                  /* the drawing's own scale, on the canvas */
+        x = (float)px * (cw / ww) / s;
+        y = (float)py * (ch / wh) / s;
+    }
+
     bool onMouse(const MouseEvent &ev) override
     {
-        const float s = (float)getWidth() / W;
-        const float mx = (float)ev.pos.getX() / s, my = (float)ev.pos.getY() / s;
+        float mx, my;
+        toDesign(ev.pos.getX(), ev.pos.getY(), mx, my);
         if (ev.button == 2 && ev.press) {      /* right click: MIDI learn for that control */
             const Region *r = hit(mx, my);
             if (r && (r->act == A_KNOB || r->act == A_TOGGLE) && r->arg != (int)pBreak) {
@@ -907,8 +921,9 @@ protected:
     {
         if (drag_ < 0)
             return false;
-        const float s = (float)getWidth() / W;
-        const float my = (float)ev.pos.getY() / s;
+        float mx, my;
+        toDesign(ev.pos.getX(), ev.pos.getY(), mx, my);
+        (void)mx;
         const ParamInfo &p = param((uint32_t)drag_);
         const float range = (drag_ == (int)pBreak ? (float)Library::get().count() : p.max) - p.min;
         const float px = (ev.mod & kModifierShift) ? 600.0f : (p.kind == K_CHOICE ? 90.0f : 180.0f);
@@ -941,8 +956,9 @@ protected:
 
     bool onScroll(const ScrollEvent &ev) override
     {
-        const float s = (float)getWidth() / W;
-        const Region *r = hit((float)ev.pos.getX() / s, (float)ev.pos.getY() / s);
+        float mx, my;
+        toDesign(ev.pos.getX(), ev.pos.getY(), mx, my);
+        const Region *r = hit(mx, my);
         if (!r || r->act != A_KNOB)
             return false;
         const uint32_t i = (uint32_t)r->arg;

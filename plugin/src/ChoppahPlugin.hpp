@@ -68,7 +68,7 @@ protected:
     const char *getMaker() const override { return "CHOPPAH"; }
     const char *getHomePage() const override { return "https://choppah.app/"; }
     const char *getLicense() const override { return "MPL-2.0"; }
-    uint32_t getVersion() const override { return d_version(0, 1, 3); }
+    uint32_t getVersion() const override { return d_version(0, 1, 4); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort &port) override;
     void initParameter(uint32_t index, Parameter &parameter) override;
