@@ -25,6 +25,9 @@ The user manual: [CHOPPAH-VST3-Manual.pdf](docs/CHOPPAH-VST3-Manual.pdf).
   loop, so only what you play sounds. FREE RUN always runs it.
 - **Any sample rate.** The engine is fixed at 44.1 kHz (as on the FM-1). At other host rates the plugin converts with
   a 32-tap windowed-sinc resampler and reports the 16-sample delay to the host so it can compensate.
+- **Changes while the DAW is stopped.** Many hosts stop calling a plugin's audio while the transport is stopped;
+  CHOPPAH then puts the editor's changes (a new break, any knob) into the engine from its loader thread, so they still
+  take and show at once.
 - **Repeatable renders.** The generator's random choices restart from the same seed every time the transport starts.
   A bounce sounds the same as the playback, and two bounces are bit-identical.
 
@@ -36,15 +39,11 @@ G5 play slices 1–16** and **the black keys between them play the 11 pads** (F#
 the PLAY page moves the layout by octaves; the editor's keys show the note each one is on. Hold a white key to loop
 its slice; velocity counts unless VELOCITY is off.
 
-| Notes | What they play |
-| --- | --- |
-| 36, 38/40, 37/39, 42/44/46 | The Slice Map's kick, snare, percussion and hat slices (general MIDI drum notes) |
-| C1–B1 (24–35) | Switch to break 1–12 (the firmware's bank order), live |
-| CC 1 (mod wheel) | Moves the record while TAPE STOP is in SCRATCH mode |
-| CC 120 / 123 | Releases every held key and pad |
+Only those 27 keys play: every other note does nothing. Two controllers work too: CC 1 (the mod wheel) moves the
+record while TAPE STOP is in SCRATCH mode, and CC 120 / 123 release every held key and pad.
 
 KEY LAYOUT **CHROMATIC** uses the firmware's own MIDI map instead: C3–D#4 (48–63) slices 1–16, E4–D5 (64–74) the
-pads. Where OCTAVE puts the keys onto the drum or break notes, the keys win.
+pads; other notes still do nothing.
 
 All 221 settings are automatable parameters, including BREAK (the factory breaks by name, then USER WAV).
 

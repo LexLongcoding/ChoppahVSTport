@@ -58,7 +58,7 @@ protected:
     const char *getMaker() const override { return "CHOPPAH"; }
     const char *getHomePage() const override { return "https://choppah.app/"; }
     const char *getLicense() const override { return "MPL-2.0"; }
-    uint32_t getVersion() const override { return d_version(0, 1, 1); }
+    uint32_t getVersion() const override { return d_version(0, 1, 2); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort &port) override;
     void initParameter(uint32_t index, Parameter &parameter) override;
@@ -84,7 +84,8 @@ private:
     void applyKeys();
     void applySlx();
     void applyOut();
-    void installBreaks();
+    void installBreaks(bool idle);
+    void applyDirty();
     void handleMidi(uint8_t status, uint8_t d1, uint8_t d2);
     void releaseAll();
     void pressKey(int key, bool down, uint32_t vel16);
@@ -125,6 +126,8 @@ private:
     mutable std::mutex uiLock_;                    /* the UI reading uiCur_, the loader deleting */
     std::string error_;                            /* (uiLock_) */
     std::atomic<bool> loading_{false};
+    std::mutex engineLock_;                        /* run() holds it; the loader, only while run() isn't called */
+    std::atomic<int64_t> lastRunMs_{0};
 
     /* UI -> DSP events */
     static constexpr int kQueue = 256;

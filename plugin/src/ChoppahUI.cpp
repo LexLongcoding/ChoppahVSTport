@@ -341,9 +341,9 @@ protected:
         noteName(noteOfKey(lay, oct, 16), plo, sizeof plo);
         noteName(noteOfKey(lay, oct, 26), phi, sizeof phi);
         if (lay == LAYOUT_CHROMATIC)
-            std::snprintf(t, sizeof t, "MIDI: %s-%s SLICES  |  %s-%s PADS  |  C1-B1 BREAKS", lo, hi, plo, phi);
+            std::snprintf(t, sizeof t, "MIDI: %s-%s SLICES  |  %s-%s PADS  |  OTHER NOTES OFF", lo, hi, plo, phi);
         else
-            std::snprintf(t, sizeof t, "MIDI: WHITE KEYS %s-%s SLICES  |  BLACK KEYS PADS  |  C1-B1 BREAKS", lo, hi);
+            std::snprintf(t, sizeof t, "MIDI: WHITE KEYS %s-%s SLICES  |  BLACK KEYS PADS  |  OTHER NOTES OFF", lo, hi);
         return t;
     }
 
@@ -427,7 +427,7 @@ protected:
             fm1 ? "as on the FM-1. OCTAVE moves them on your keyboard." : "C3-D#4 the slices, E4-D5 the pads.",
             "Hold a white key to loop its slice (KEY + SLICE sets how).",
             "COMPLEX above 0: the generator rearranges the loop.",
-            "C1-B1: breaks 1-12. 36/38/42: kick, snare, hat slices.",
+            "Notes outside the keyboard above do nothing.",
             "Mod wheel: the record under TAPE STOP's SCRATCH.",
         };
         for (int i = 0; i < 6; i++)
@@ -534,7 +534,7 @@ protected:
         addRegion(0, 0, W, H, A_BROWSE_CLOSE);       /* (outside the list closes it: found last) */
         addRegion(x, y, w, h, A_NONE);
         label(x + 16, y + 20, "BREAKS", 13, AMBER);
-        label(x + 90, y + 20, "MIDI notes C1-B1 (24-35) switch to the first twelve, live.", 9.5f, DIM);
+        label(x + 90, y + 20, "Click a break to play it. It comes in on the next 16th while the loop runs.", 9.5f, DIM);
         label(x + w - 16, y + 20, "CLOSE  x", 10, DIM, ALIGN_RIGHT | ALIGN_MIDDLE);
         addRegion(x + w - 80, y + 6, 72, 28, A_BROWSE_CLOSE);
         const Library &lib = Library::get();
@@ -646,7 +646,9 @@ protected:
     {
         const int n = Library::get().count();
         if (n <= 0) return;
-        int cur = st_.factoryIndex >= 0 ? st_.factoryIndex : (int)values_[pBreak];
+        int cur = (int)values_[pBreak];          /* (the break asked for: the engine may not have it yet) */
+        if (cur >= n)
+            cur = d > 0 ? -1 : 0;                /* (from USER WAV: to the first or the last) */
         cur = ((cur + d) % n + n) % n;
         setParam(pBreak, (float)cur);
     }

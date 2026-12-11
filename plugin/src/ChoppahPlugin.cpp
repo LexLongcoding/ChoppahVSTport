@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <random>
+#include <chrono>
 
 START_NAMESPACE_DISTRHO
 
@@ -13,9 +14,14 @@ using namespace chp;
 static constexpr uint32_t kDubLine = 30720u;      /* app.c CH_DUB_LEN: the dub delay's line */
 static constexpr uint32_t kBlock = 256u;          /* app.h APP_BLOCK: the engine renders at most this at once */
 
-/* MIDI notes: the keys by layout (Params noteOfKey: the FM-1's keyboard, or the firmware's chromatic MIDI_SLICE0 /
- * MIDI_PAD0), the breaks as the firmware's MIDI_BRK0 */
-static constexpr uint8_t kNoteBreak0 = 24u;       /* C1: break 1 .. B1: break 12 */
+static int64_t nowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+/* MIDI notes: only the keyboard's 27 keys, by layout (Params noteOfKey: the FM-1's keyboard, or the firmware's
+ * chromatic MIDI_SLICE0 / MIDI_PAD0); nothing else plays */
 
 ChoppahPlugin::ChoppahPlugin() : Plugin(pCount, 0, 1)
 {
@@ -195,6 +201,15 @@ void ChoppahPlugin::loaderMain()
             }
         }
         loadOnce();
+        /* a host that has stopped calling run (many do while the transport is stopped): the settings and the new
+         * break go into the engine from here, so the editor's changes still take, and show, at once */
+        if (E && nowMs() - lastRunMs_.load(std::memory_order_relaxed) > 150) {
+            std::lock_guard<std::mutex> own(engineLock_);
+            if (nowMs() - lastRunMs_.load(std::memory_order_relaxed) > 150) {
+                applyDirty();
+                installBreaks(true);
+            }
+        }
     }
 }
 
@@ -242,7 +257,7 @@ void ChoppahPlugin::loadOnce()
 
 /* the audio thread: a break ready from the loader goes in (at the next step while playing), the ones let go are
  * handed back two renders after the engine stopped reading them (brk.h brk_renders) */
-void ChoppahPlugin::installBreaks()
+void ChoppahPlugin::installBreaks(bool idle)
 {
     if (BreakData *d = ready_.exchange(nullptr)) {
         int slot = -1;
@@ -259,7 +274,7 @@ void ChoppahPlugin::installBreaks()
             live_[slot] = d;
             liveAt_[slot] = 0;
             E->p_brk_roles(d->roles, d->b.nslices);
-            if (enginePlaying_)
+            if (enginePlaying_ && !idle)
                 E->p_brk_swap_break(&d->b);
             else
                 E->p_brk_set_break(&d->b);
@@ -277,9 +292,9 @@ void ChoppahPlugin::installBreaks()
             liveAt_[i] = 0;
             continue;
         }
-        if (!liveAt_[i])
+        if (!liveAt_[i] && !idle)
             liveAt_[i] = renders + 2u;
-        else if ((int32_t)(renders - liveAt_[i]) >= 0) {
+        else if (idle || (int32_t)(renders - liveAt_[i]) >= 0) {   /* (idle: nothing renders, nothing reads it) */
             uint32_t w = trashW_.load(std::memory_order_relaxed);
             if (w - trashR_.load(std::memory_order_acquire) < (uint32_t)kTrash) {
                 trash_[w % kTrash] = d;
@@ -512,16 +527,7 @@ void ChoppahPlugin::handleMidi(uint8_t status, uint8_t d1, uint8_t d2)
                 pressKey(noteKey_[d1], false, 16u);
             noteKey_[d1] = (int8_t)key;
             pressKey(key, true, vel);
-        } else if (d1 >= 36u && d1 <= 46u && (0x55Fu >> (d1 - 36u) & 1u)) {   /* the drum notes: a role's slice */
-            E->p_brk_role_hit(d1 == 36u ? ROLE_KICK : d1 == 38u || d1 == 40u ? ROLE_SNARE
-                              : d1 == 37u || d1 == 39u ? ROLE_PERC : ROLE_HAT);
-        } else if (d1 >= kNoteBreak0 && d1 < kNoteBreak0 + 12u) {
-            const int b = d1 - kNoteBreak0;
-            if (b < Library::get().count()) {
-                midiBreak_.store(b);
-                loaderWake_.notify_one();
-            }
-        }
+        }                                      /* (a note off the keyboard does nothing) */
     } else if (type == 0xB0u) {
         if (d1 == 1u) {                        /* the mod wheel: the record under TAPE STOP's SCRATCH (ALGORITHM) */
             if (lastCC1_ >= 0 && d2 != lastCC1_)
@@ -566,11 +572,24 @@ void ChoppahPlugin::uiMidi(uint8_t status, uint8_t d1, uint8_t d2)
 void ChoppahPlugin::sampleRateChanged(double) { setupRates(); }
 void ChoppahPlugin::activate()
 {
+    std::lock_guard<std::mutex> own(engineLock_);   /* (the loader may be serving an idle engine) */
     setupRates();
     if (E) {                                   /* (not running: the audio thread's work is ours here) */
         loadOnce();
-        installBreaks();
+        installBreaks(true);
     }
+}
+
+/* the parameters changed since last time, into the engine */
+void ChoppahPlugin::applyDirty()
+{
+    const uint32_t d = dirty_.exchange(0u, std::memory_order_relaxed);
+    if (d & D_MAIN) applyMain();
+    if (d & D_FX) applyFx();
+    if (d & D_PADS) applyPads();
+    if (d & D_KEYS) applyKeys();
+    if (d & D_SLX) applySlx();
+    if (d & D_OUT) applyOut();
 }
 
 void ChoppahPlugin::setupRates()
@@ -669,20 +688,17 @@ void ChoppahPlugin::run(const float **, float **outputs, uint32_t frames, const 
                         uint32_t midiEventCount)
 {
     float *outL = outputs[0], *outR = outputs[1];
-    if (!E) {
+    std::unique_lock<std::mutex> own(engineLock_, std::try_to_lock);   /* (held by the loader only while the host
+                                          * wasn't calling run: then this one block is silent) */
+    if (!E || !own.owns_lock()) {
         std::memset(outL, 0, sizeof(float) * frames);
         std::memset(outR, 0, sizeof(float) * frames);
         return;
     }
+    lastRunMs_.store(nowMs(), std::memory_order_relaxed);
 
-    installBreaks();
-    const uint32_t d = dirty_.exchange(0u, std::memory_order_relaxed);
-    if (d & D_MAIN) applyMain();
-    if (d & D_FX) applyFx();
-    if (d & D_PADS) applyPads();
-    if (d & D_KEYS) applyKeys();
-    if (d & D_SLX) applySlx();
-    if (d & D_OUT) applyOut();
+    installBreaks(false);
+    applyDirty();
 
     /* the transport and the tempo */
     const TimePosition &tp = getTimePosition();
