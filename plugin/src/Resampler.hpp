@@ -86,6 +86,8 @@ public:
             pos_ += step_;
         }
         long drop = (long)std::floor(pos_) - kHalf;   /* what no later output reads */
+        if (drop > (long)have_)                       /* (never more than it holds) */
+            drop = (long)have_;
         if (drop > 0) {
             size_t d = (size_t)drop;
             std::memmove(bl_.data(), bl_.data() + d, sizeof(float) * (have_ - d));
@@ -96,6 +98,7 @@ public:
     }
 
     double step() const { return step_; }
+    int room() const { return (int)(cap_ - have_); }   /* input frames push() can still take */
 
 private:
     static double bessel0(double x)

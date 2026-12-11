@@ -535,7 +535,7 @@ void ChoppahPlugin::activate()
 void ChoppahPlugin::setupRates()
 {
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : (double)BRK_SR;
-    const uint32_t maxOut = std::max<uint32_t>(getBufferSize(), 512u);
+    const uint32_t maxOut = std::max<uint32_t>(getBufferSize(), 4096u);
     resample_ = std::fabs(sr - (double)BRK_SR) > 0.5;
     maxEngine_ = (uint32_t)std::ceil(maxOut * (double)BRK_SR / sr) + 2u * Resampler::kTaps + 8u;
     eL_.assign(maxEngine_, 0.0f);
@@ -609,7 +609,7 @@ void ChoppahPlugin::renderOut(float *l, float *r, uint32_t n)
     while (n) {                                /* (in pieces the engine's buffers hold) */
         uint32_t m = n;
         int need = rs_.needed((int)m);
-        while ((uint32_t)need > maxEngine_ && m > 1) {
+        while (((uint32_t)need > maxEngine_ || need > rs_.room()) && m > 1) {   /* (a piece the buffers hold) */
             m /= 2;
             need = rs_.needed((int)m);
         }

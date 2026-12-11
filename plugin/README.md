@@ -7,6 +7,8 @@ per-key loop settings and the per-slice effects.
 
 ![The PLAY page](docs/ui_play.png)
 
+The user manual: [CHOPPAH-VST3-Manual.pdf](docs/CHOPPAH-VST3-Manual.pdf).
+
 ## What's in it
 
 - **The factory breaks.** The plugin includes every break in `breaks/breaks.txt`: the ten classics, plus the 59
