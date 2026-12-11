@@ -75,8 +75,8 @@ cmake --build build/plugin -j
   works natively too. The result links everything statically and needs no extra DLLs.
 
 `.github/workflows/plugin.yml` builds all three on every change to `plugin/`, `app/dsp/` or `breaks/`. It checks
-each build with Steinberg's VST3 validator on its own OS (`plugin/tools/build_validator.sh`). A `plugin-vX.Y.Z` tag
-publishes the three zips as a release.
+each build with Steinberg's VST3 validator on its own OS (`plugin/tools/build_validator.sh`). Pushing to the `release` branch publishes the three zips as the release `plugin-v<plugin/VERSION>`; a
+`plugin-vX.Y.Z` tag does the same.
 
 ## How it works
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # CHOPPAH as a VST3 instrument (plugin/): built for Linux, Windows and macOS, each build checked with Steinberg's own
-# VST3 validator on its own OS. The bundles are this run's artifacts; a tag plugin-vX.Y.Z also puts them on a release.
+# VST3 validator on its own OS. The bundles are this run's artifacts. A push to the `release` branch publishes them as
+# the release plugin-v<plugin/VERSION> (tag and release made here); a tag plugin-vX.Y.Z pushed by hand does the same.
 #
 #   linux     Ubuntu 22.04 (an older glibc: runs on more distributions), x86_64
 #   windows   cross-compiled with MinGW-w64 on Ubuntu (the engine uses GCC/Clang attributes: no MSVC), then
@@ -10,9 +11,8 @@ name: Plugin (VST3)
 
 on:
   push:
-    branches: [main]
+    branches: [main, release]
     tags: ['plugin-v*']
-    paths: ['plugin/**', 'app/dsp/**', 'breaks/**', 'tools/prep_breaks.py', '.github/workflows/plugin.yml']
   pull_request:
     paths: ['plugin/**', 'app/dsp/**', 'breaks/**', 'tools/prep_breaks.py', '.github/workflows/plugin.yml']
   workflow_dispatch:
@@ -132,12 +132,15 @@ jobs:
           path: CHOPPAH-vst3-macos-universal.zip
 
   release:
-    if: startsWith(github.ref, 'refs/tags/plugin-v')
+    if: startsWith(github.ref, 'refs/tags/plugin-v') || github.ref == 'refs/heads/release'
     needs: [linux, windows-validate, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: plugin
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
@@ -145,6 +148,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "CHOPPAH VST3 ${GITHUB_REF_NAME#plugin-v}" \
-            --notes "CHOPPAH as a VST3 instrument for Windows, macOS and Linux. See plugin/README.md." \
-            CHOPPAH-vst3-*.zip
+          if [ "$GITHUB_REF_TYPE" = tag ]; then TAG="$GITHUB_REF_NAME"; else TAG="plugin-v$(tr -d ' \n' < plugin/VERSION)"; fi
+          NOTES="CHOPPAH, the breakbeat firmware for the M-VAVE FM-1, as a VST3 instrument for Windows, macOS (universal) and Linux.
+
+          Unzip and copy the whole CHOPPAH.vst3 folder to your VST3 folder (Windows: C:\\Program Files\\Common Files\\VST3, macOS: ~/Library/Audio/Plug-Ins/VST3, Linux: ~/.vst3). On macOS run \`xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CHOPPAH.vst3\` once after downloading.
+
+          Each build passed Steinberg's VST3 validator on its own OS. The manual: plugin/docs/CHOPPAH-VST3-Manual.pdf."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber CHOPPAH-vst3-*.zip plugin/docs/CHOPPAH-VST3-Manual.pdf
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "CHOPPAH VST3 ${TAG#plugin-v}" --notes "$NOTES" CHOPPAH-vst3-*.zip plugin/docs/CHOPPAH-VST3-Manual.pdf
+          fi
