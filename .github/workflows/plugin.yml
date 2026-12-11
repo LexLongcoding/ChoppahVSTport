@@ -93,7 +93,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: CHOPPAH-vst3-windows-x64
-      - run: unzip -q CHOPPAH-vst3-windows-x64.zip
+      - run: 7z x -y CHOPPAH-vst3-windows-x64.zip > /dev/null
       - uses: actions/cache@v4
         with:
           path: ~/vst3validator
