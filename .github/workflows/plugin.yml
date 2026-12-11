@@ -104,7 +104,7 @@ jobs:
           ~/vst3validator/vst3sdk/build/bin/Release/validator.exe CHOPPAH.vst3
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: DPF
