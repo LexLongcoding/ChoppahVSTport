@@ -37,6 +37,7 @@ enum : uint32_t {
     pSlx0 = pKey0 + kKeys * 4,                              /* kKeys x {type, amount, tone, level} */
     /* (appended in 0.1.1: the IDs before them stay) */
     pKeyLayout = pSlx0 + kKeys * 4, pOctave,
+    pFreePlay,                                              /* (0.1.3) FREE RUN's PLAY / STOP */
     pCount
 };
 

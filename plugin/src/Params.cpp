@@ -232,6 +232,7 @@ static void build()
     }
     choice(pKeyLayout, "key_layout", "Key Layout", "KEY LAYOUT", KEY_LAYOUT_NAMES, 2, LAYOUT_FM1, G_PLAY);
     set(pOctave, "octave", "Keyboard Octave", "OCTAVE", "", -3.0f, 3.0f, 0.0f, K_INT, G_PLAY);
+    set(pFreePlay, "free_play", "Free Run Playing", "PLAY", "", 0.0f, 1.0f, 1.0f, K_BOOL, G_PLAY);
 }
 
 const ParamInfo &param(uint32_t i)

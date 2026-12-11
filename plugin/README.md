@@ -22,7 +22,12 @@ The user manual: [CHOPPAH-VST3-Manual.pdf](docs/CHOPPAH-VST3-Manual.pdf).
 - **Sync to the DAW.** In HOST SYNC mode the loop follows the DAW's transport. It locks to the song position with the
   firmware's own MIDI-clock follower, fed with the DAW's beat position as 24-PPQN ticks. On a quantised break it stays
   within 0.4 ms of the grid over a minute. Loops and jumps in the DAW re-align it at once. KEYS ONLY never runs the
-  loop, so only what you play sounds. FREE RUN always runs it.
+  loop, so only what you play sounds. FREE RUN runs it on its own clock, started and stopped with the PLAY / STOP
+  button under the mode buttons (or the space bar while the editor has focus), whatever the DAW is doing.
+- **MIDI learn.** Right-click any knob or switch and pick MIDI LEARN, then move a control on your MIDI controller:
+  that CC now moves the knob (a CC tag shows which). Right-click again to FORGET the CC or RESET TO DEFAULT. ESC
+  cancels a learn. The map is saved with the project. CC 120 and up are channel messages and can't be learned.
+- **A standalone app.** Each download has a `Standalone` folder with CHOPPAH as an app of its own (see Installing).
 - **Any sample rate.** The engine is fixed at 44.1 kHz (as on the FM-1). At other host rates the plugin converts with
   a 32-tap windowed-sinc resampler and reports the 16-sample delay to the host so it can compensate.
 - **Changes while the DAW is stopped.** Many hosts stop calling a plugin's audio while the transport is stopped;
@@ -40,12 +45,13 @@ the PLAY page moves the layout by octaves; the editor's keys show the note each 
 its slice; velocity counts unless VELOCITY is off.
 
 Only those 27 keys play: every other note does nothing. Two controllers work too: CC 1 (the mod wheel) moves the
-record while TAPE STOP is in SCRATCH mode, and CC 120 / 123 release every held key and pad.
+record while TAPE STOP is in SCRATCH mode (unless you've learnt CC 1 to a knob), and CC 120 / 123 release every held
+key and pad. Any other CC does whatever MIDI learn gave it.
 
 KEY LAYOUT **CHROMATIC** uses the firmware's own MIDI map instead: C3–D#4 (48–63) slices 1–16, E4–D5 (64–74) the
 pads; other notes still do nothing.
 
-All 221 settings are automatable parameters, including BREAK (the factory breaks by name, then USER WAV).
+All 222 settings are automatable parameters, including BREAK (the factory breaks by name, then USER WAV).
 
 ## Installing
 
@@ -58,6 +64,21 @@ Unzip and copy `CHOPPAH.vst3` (the whole folder) to:
 - **Linux:** `~/.vst3/`
 
 Keep the folder whole: the breaks are inside it, in `Contents/Resources/breaks`.
+
+### The standalone
+
+The `Standalone` folder in the zip runs CHOPPAH without a DAW. Keep it together:
+
+- **Windows:** `CHOPPAH.exe` with the `breaks` folder next to it. Audio goes out through WASAPI, MIDI comes in from
+  any connected keyboard.
+- **macOS:** `CHOPPAH.app` (the breaks are inside it). Run `xattr -dr com.apple.quarantine CHOPPAH.app` once after
+  downloading. CoreAudio and CoreMIDI.
+- **Linux:** `CHOPPAH` with the `breaks` folder next to it. It uses JACK when a JACK server is running, otherwise
+  PulseAudio or ALSA, and ALSA MIDI.
+
+It opens in FREE RUN at a MANUAL tempo, stopped: press PLAY (or the space bar). The strip by the page tabs shows
+whether MIDI input is on (click it to turn it on) and the audio buffer size (click to step through 64 to 2048
+samples: smaller is quicker to respond, larger is safer on a busy computer).
 
 ## Building
 

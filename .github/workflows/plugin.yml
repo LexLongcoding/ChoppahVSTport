@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # CHOPPAH as a VST3 instrument (plugin/): built for Linux, Windows and macOS, each build checked with Steinberg's own
-# VST3 validator on its own OS. The bundles are this run's artifacts. A push to the `release` branch publishes them as
+# VST3 validator on its own OS. Each zip also carries the standalone app (Standalone/: DPF's JACK target, which falls back
+# to the system's own audio and MIDI) with its breaks. The bundles are this run's artifacts. A push to the `release` branch publishes them as
 # the release plugin-v<plugin/VERSION> (tag and release made here); a tag plugin-vX.Y.Z pushed by hand does the same.
 #
 #   linux     Ubuntu 22.04 (an older glibc: runs on more distributions), x86_64
@@ -38,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake pkg-config libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
-            libxcursor-dev libdbus-1-dev
+            libxcursor-dev libdbus-1-dev libasound2-dev libpulse-dev libjack-jackd2-dev
       - name: Engine tests (app/dsp, as the firmware's CI runs them)
         run: sh tests/engine/run.sh
       - name: Build
@@ -53,8 +54,17 @@ jobs:
         run: |
           plugin/tools/build_validator.sh ~/vst3validator
           ~/vst3validator/vst3sdk/build/bin/Release/validator build/plugin/bin/CHOPPAH.vst3
+      - name: Standalone starts (no sound card, so it must load and give up cleanly, not crash)
+        run: |
+          sudo apt-get install -y -qq xvfb
+          xvfb-run -a timeout 6 build/plugin/bin/CHOPPAH > sa.log 2>&1 || true
+          cat sa.log | tail -5
+          ! grep -qi "segmentation\|abort" sa.log
       - name: Package
-        run: cd build/plugin/bin && zip -qr ../../../CHOPPAH-vst3-linux-x86_64.zip CHOPPAH.vst3
+        run: |
+          mkdir -p pkg/Standalone && cp -r build/plugin/bin/CHOPPAH.vst3 pkg/
+          cp build/plugin/bin/CHOPPAH pkg/Standalone/ && cp -r build/plugin/bin/breaks pkg/Standalone/
+          cd pkg && zip -qr ../CHOPPAH-vst3-linux-x86_64.zip CHOPPAH.vst3 Standalone
       - uses: actions/upload-artifact@v4
         with:
           name: CHOPPAH-vst3-linux-x86_64
@@ -71,10 +81,14 @@ jobs:
       - name: Build
         run: |
           cmake -S plugin -B build/win64 -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE=$PWD/plugin/cmake/mingw-w64-x86_64.cmake
+            -DCMAKE_TOOLCHAIN_FILE=$PWD/plugin/cmake/mingw-w64-x86_64.cmake -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
           cmake --build build/win64 -j 4
       - name: Package
-        run: cd build/win64/bin && zip -qr ../../../CHOPPAH-vst3-windows-x64.zip CHOPPAH.vst3
+        run: |
+          x86_64-w64-mingw32-strip build/win64/bin/CHOPPAH.exe
+          mkdir -p pkg/Standalone && cp -r build/win64/bin/CHOPPAH.vst3 pkg/
+          cp build/win64/bin/CHOPPAH.exe pkg/Standalone/ && cp -r build/win64/bin/breaks pkg/Standalone/
+          cd pkg && zip -qr ../CHOPPAH-vst3-windows-x64.zip CHOPPAH.vst3 Standalone
       - uses: actions/upload-artifact@v4
         with:
           name: CHOPPAH-vst3-windows-x64
@@ -102,6 +116,8 @@ jobs:
         run: |
           plugin/tools/build_validator.sh ~/vst3validator
           ~/vst3validator/vst3sdk/build/bin/Release/validator.exe CHOPPAH.vst3
+      - name: Standalone is there with its breaks
+        run: test -f Standalone/CHOPPAH.exe && test -f Standalone/breaks/index.txt
 
   macos:
     runs-on: macos-latest
@@ -112,10 +128,14 @@ jobs:
       - name: Build (universal)
         run: |
           cmake -S plugin -B build/plugin -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
           cmake --build build/plugin -j 4
       - name: Ad-hoc signature
-        run: codesign --force --deep --sign - build/plugin/bin/CHOPPAH.vst3
+        run: |
+          codesign --force --deep --sign - build/plugin/bin/CHOPPAH.vst3
+          codesign --force --deep --sign - build/plugin/bin/CHOPPAH.app
+          lipo -info build/plugin/bin/CHOPPAH.app/Contents/MacOS/CHOPPAH
+          test -f build/plugin/bin/CHOPPAH.app/Contents/Resources/breaks/index.txt
       - uses: actions/cache@v4
         with:
           path: ~/vst3validator
@@ -125,7 +145,10 @@ jobs:
           plugin/tools/build_validator.sh ~/vst3validator
           ~/vst3validator/vst3sdk/build/bin/Release/validator build/plugin/bin/CHOPPAH.vst3
       - name: Package
-        run: cd build/plugin/bin && ditto -c -k --keepParent CHOPPAH.vst3 ../../../CHOPPAH-vst3-macos-universal.zip
+        run: |
+          mkdir -p pkg/Standalone && ditto build/plugin/bin/CHOPPAH.vst3 pkg/CHOPPAH.vst3
+          ditto build/plugin/bin/CHOPPAH.app pkg/Standalone/CHOPPAH.app
+          ditto -c -k pkg CHOPPAH-vst3-macos-universal.zip
       - uses: actions/upload-artifact@v4
         with:
           name: CHOPPAH-vst3-macos-universal
@@ -152,6 +175,8 @@ jobs:
           NOTES="CHOPPAH, the breakbeat firmware for the M-VAVE FM-1, as a VST3 instrument for Windows, macOS (universal) and Linux.
 
           Unzip and copy the whole CHOPPAH.vst3 folder to your VST3 folder (Windows: C:\\Program Files\\Common Files\\VST3, macOS: ~/Library/Audio/Plug-Ins/VST3, Linux: ~/.vst3). On macOS run \`xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CHOPPAH.vst3\` once after downloading.
+
+          The Standalone folder holds CHOPPAH as an app of its own (no DAW needed; keep the breaks folder next to CHOPPAH.exe / CHOPPAH on Windows and Linux). On macOS run \`xattr -dr com.apple.quarantine CHOPPAH.app\` once too.
 
           Each build passed Steinberg's VST3 validator on its own OS. The manual: plugin/docs/CHOPPAH-VST3-Manual.pdf."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then

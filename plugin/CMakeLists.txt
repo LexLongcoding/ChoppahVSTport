@@ -5,7 +5,7 @@
 #
 # The result: build/plugin/bin/CHOPPAH.vst3 (with the factory breaks in Contents/Resources/breaks).
 cmake_minimum_required(VERSION 3.15)
-project(choppah_plugin VERSION 0.1.0 LANGUAGES C CXX)
+project(choppah_plugin VERSION 0.1.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -66,7 +66,7 @@ target_compile_options(chp_engine PRIVATE $<$<COMPILE_LANGUAGE:C>:-O2 -ffp-contr
 
 # --- the plugin ------------------------------------------------------------------------------------------------------
 dpf_add_plugin(CHOPPAH
-    TARGETS vst3
+    TARGETS vst3 jack
     UI_TYPE opengl
     USE_FILE_BROWSER
     FILES_DSP
@@ -78,6 +78,17 @@ dpf_add_plugin(CHOPPAH
 
 target_include_directories(CHOPPAH PUBLIC src ${CHP_DSP} src/engine)
 target_link_libraries(CHOPPAH PUBLIC chp_engine)
+
+# the standalone app (DPF's "jack" target: JACK when it runs, else the system's audio and MIDI): CHOPPAH(.exe) next
+# to the VST3, a CHOPPAH.app on macOS
+if(APPLE)
+    set_target_properties(CHOPPAH-jack PROPERTIES MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_BUNDLE_NAME "CHOPPAH" MACOSX_BUNDLE_GUI_IDENTIFIER "app.choppah.standalone"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+    set(CHP_SA_BREAKS $<TARGET_BUNDLE_CONTENT_DIR:CHOPPAH-jack>/Resources/breaks)
+else()
+    set(CHP_SA_BREAKS $<TARGET_FILE_DIR:CHOPPAH-jack>/breaks)
+endif()
 
 # --- the factory breaks into the bundle --------------------------------------------------------------------------------
 if(CHP_FACTORY)
@@ -97,5 +108,11 @@ if(CHP_FACTORY)
         COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:CHOPPAH-vst3>/../Resources/breaks
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${CHP_FACTORY_DIR} $<TARGET_FILE_DIR:CHOPPAH-vst3>/../Resources/breaks
         COMMAND ${CMAKE_COMMAND} -E copy ${CHP_REPO}/breaks/README.md $<TARGET_FILE_DIR:CHOPPAH-vst3>/../Resources/breaks/BREAKS-README.md
+        VERBATIM)
+    add_dependencies(CHOPPAH-jack choppah_factory)
+    add_custom_command(TARGET CHOPPAH-jack POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CHP_SA_BREAKS}
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CHP_FACTORY_DIR} ${CHP_SA_BREAKS}
+        COMMAND ${CMAKE_COMMAND} -E copy ${CHP_REPO}/breaks/README.md ${CHP_SA_BREAKS}/BREAKS-README.md
         VERBATIM)
 endif()

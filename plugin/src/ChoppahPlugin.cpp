@@ -23,11 +23,13 @@ static int64_t nowMs()
 /* MIDI notes: only the keyboard's 27 keys, by layout (Params noteOfKey: the FM-1's keyboard, or the firmware's
  * chromatic MIDI_SLICE0 / MIDI_PAD0); nothing else plays */
 
-ChoppahPlugin::ChoppahPlugin() : Plugin(pCount, 0, 1)
+ChoppahPlugin::ChoppahPlugin() : Plugin(pCount, 0, 2)
 {
     for (uint32_t i = 0; i < pCount; i++)
         values_[i].store(param(i).def, std::memory_order_relaxed);
     std::memset(noteKey_, -1, sizeof noteKey_);
+    for (auto &c : ccParam_)
+        c.store(-1, std::memory_order_relaxed);
 
     Library::get().load(findLibraryDir(getBundlePath()));
 
@@ -128,12 +130,90 @@ void ChoppahPlugin::initParameter(uint32_t index, Parameter &p)
     }
 }
 
-void ChoppahPlugin::initState(uint32_t, State &state)
+void ChoppahPlugin::initState(uint32_t index, State &state)
 {
+    if (index == 1) {                          /* MIDI learn's map, by parameter symbol (stable across versions) */
+        state.key = "midimap";
+        state.label = "MIDI Learn";
+        state.defaultValue = "";
+        state.hints = 0;
+        return;
+    }
     state.key = "userwav";
     state.label = "User WAV";
     state.defaultValue = "";
     state.hints = kStateIsFilenamePath;
+}
+
+/* ---------------------------------------------------------------------------------------------------- MIDI learn --- */
+std::string ChoppahPlugin::midiMapString() const
+{
+    std::string out;
+    for (int cc = 0; cc < 128; cc++) {
+        const int p = ccParam_[cc].load(std::memory_order_relaxed);
+        if (p < 0 || p >= (int)pCount)
+            continue;
+        if (!out.empty())
+            out += ",";
+        out += std::to_string(cc) + ":" + param((uint32_t)p).symbol;
+    }
+    return out;
+}
+
+void ChoppahPlugin::setMidiMap(const char *s)
+{
+    int16_t map[128];
+    for (auto &m : map)
+        m = -1;
+    std::string str = s ? s : "";
+    size_t i = 0;
+    while (i < str.size()) {
+        size_t e = str.find(',', i);
+        if (e == std::string::npos)
+            e = str.size();
+        const std::string item = str.substr(i, e - i);
+        const size_t c = item.find(':');
+        if (c != std::string::npos) {
+            const int cc = std::atoi(item.substr(0, c).c_str());
+            const std::string sym = item.substr(c + 1);
+            for (uint32_t p = 0; p < pCount; p++)
+                if (sym == param(p).symbol && cc >= 0 && cc < 120) {
+                    map[cc] = (int16_t)p;
+                    break;
+                }
+        }
+        i = e + 1;
+    }
+    for (int cc = 0; cc < 128; cc++)
+        ccParam_[cc].store(map[cc], std::memory_order_relaxed);
+}
+
+int ChoppahPlugin::uiCcOf(uint32_t p) const
+{
+    for (int cc = 0; cc < 128; cc++)
+        if (ccParam_[cc].load(std::memory_order_relaxed) == (int)p)
+            return cc;
+    return -1;
+}
+
+void ChoppahPlugin::uiForget(uint32_t p)
+{
+    for (auto &c : ccParam_)
+        if (c.load(std::memory_order_relaxed) == (int)p)
+            c.store(-1, std::memory_order_relaxed);
+    learnSeq_.fetch_add(1);
+}
+
+/* a learnt CC's value onto its parameter's range (the audio thread), and the host told */
+void ChoppahPlugin::applyCc(uint32_t p, uint8_t value)
+{
+    const ParamInfo &pi = param(p);
+    float mx = pi.max;
+    if (p == pBreak)
+        mx = (float)Library::get().count();    /* (the breaks, then USER WAV) */
+    const float v = pi.min + (mx - pi.min) * (float)value / 127.0f;
+    setParameterValue(p, p == pBreak ? std::round(v) : v);
+    requestParameterValueChange(p, pv(p));
 }
 
 float ChoppahPlugin::getParameterValue(uint32_t index) const { return index < pCount ? pv(index) : 0.0f; }
@@ -142,7 +222,7 @@ uint32_t ChoppahPlugin::dirtyBit(uint32_t i)
 {
     if (i == pOutput) return D_OUT;
     if (i == pTempo || i == pTempoSrc || i == pPlayMode || i == pBreak || i == pUserBars || i == pVelocity ||
-        i == pKeyLayout || i == pOctave)
+        i == pKeyLayout || i == pOctave || i == pFreePlay)
         return 0;
     if (i == pFxWet || i == pDj || (i >= pSlot0 && i < pFltTarget) || i == pFltTarget || i == pFltRes ||
         i == pFltSpeed || i == pDubDiv || i == pDubFb || i == pDubTone || i == pDubMix)
@@ -171,6 +251,10 @@ void ChoppahPlugin::setParameterValue(uint32_t index, float value)
 
 void ChoppahPlugin::setState(const char *key, const char *value)
 {
+    if (std::strcmp(key, "midimap") == 0) {
+        setMidiMap(value);
+        return;
+    }
     if (std::strcmp(key, "userwav") != 0)
         return;
     {
@@ -529,6 +613,23 @@ void ChoppahPlugin::handleMidi(uint8_t status, uint8_t d1, uint8_t d2)
             pressKey(key, true, vel);
         }                                      /* (a note off the keyboard does nothing) */
     } else if (type == 0xB0u) {
+        d1 &= 0x7Fu;
+        const int learn = learnParam_.load(std::memory_order_relaxed);
+        if (learn >= 0 && d1 < 120u) {         /* MIDI learn: this CC is the parameter's now (and only this one) */
+            for (auto &c : ccParam_)
+                if (c.load(std::memory_order_relaxed) == learn)
+                    c.store(-1, std::memory_order_relaxed);
+            ccParam_[d1].store((int16_t)learn, std::memory_order_relaxed);
+            learnParam_.store(-1);
+            learnSeq_.fetch_add(1);
+        }
+        const int mapped = d1 < 120u ? ccParam_[d1].load(std::memory_order_relaxed) : -1;
+        if (mapped >= 0 && mapped < (int)pCount) {
+            applyCc((uint32_t)mapped, d2);
+            if (d1 == 1u)
+                lastCC1_ = d2;
+            return;
+        }
         if (d1 == 1u) {                        /* the mod wheel: the record under TAPE STOP's SCRATCH (ALGORITHM) */
             if (lastCC1_ >= 0 && d2 != lastCC1_)
                 E->p_brk_jog((int32_t)d2 - lastCC1_);
@@ -714,7 +815,7 @@ void ChoppahPlugin::run(const float **, float **outputs, uint32_t frames, const 
     }
     hostPlaying_ = tp.playing;
     uiHostPlaying_.store(hostPlaying_, std::memory_order_relaxed);
-    const bool wantPlay = mode == PLAY_HOST ? tp.playing : mode == PLAY_FREE;
+    const bool wantPlay = mode == PLAY_HOST ? tp.playing : mode == PLAY_FREE && pv(pFreePlay) >= 0.5f;
     if (wantPlay && !enginePlaying_) {
         lastTick_ = -1;
         E->p_brk_seed(0x43484F50u);            /* (the same fills and rolls every time the song plays from here: a

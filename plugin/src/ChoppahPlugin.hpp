@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <string>
+#include <cstring>
 #include <thread>
 #include <vector>
 
@@ -47,6 +48,15 @@ public:
     bool uiPeaks(uint32_t id, float (*peaks)[2]);      /* kOverview x {min, max}; false: not this break's */
     void uiMidi(uint8_t status, uint8_t d1, uint8_t d2);   /* as if it came in over MIDI, at the next block */
     void uiKey(int key, bool down);                        /* the editor's keyboard: key 0..15 a slice, 16..26 a pad */
+    /* MIDI learn: the next CC that comes in moves parameter p (-1: stop learning) */
+    void uiLearn(int p) { learnParam_.store(p); }
+    int uiLearning() const { return learnParam_.load(); }
+    int uiCcOf(uint32_t p) const;                           /* the CC that moves p, -1 none */
+    int uiParamOfCc(int cc) const { return cc >= 0 && cc < 128 ? ccParam_[cc].load(std::memory_order_relaxed) : -1; }
+    void uiForget(uint32_t p);                              /* p's CC let go */
+    uint32_t uiLearnSeq() const { return learnSeq_.load(); }   /* moves on each change to the map */
+    std::string midiMapString() const;                      /* "cc:symbol,..." (the "midimap" state) */
+    float uiParamValue(uint32_t i) const { return i < chp::pCount ? pv(i) : 0.0f; }
 
 protected:
     const char *getLabel() const override { return "CHOPPAH"; }
@@ -58,7 +68,7 @@ protected:
     const char *getMaker() const override { return "CHOPPAH"; }
     const char *getHomePage() const override { return "https://choppah.app/"; }
     const char *getLicense() const override { return "MPL-2.0"; }
-    uint32_t getVersion() const override { return d_version(0, 1, 2); }
+    uint32_t getVersion() const override { return d_version(0, 1, 3); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort &port) override;
     void initParameter(uint32_t index, Parameter &parameter) override;
@@ -141,7 +151,12 @@ private:
     uint32_t heldKeys_ = 0, heldPads_ = 0;
     std::atomic<uint32_t> uiHeldKeys_{0}, uiHeldPads_{0};
     int lastCC1_ = -1;
-    int8_t noteKey_[128];                          /* the key each held note pressed (-1 none): its note-off lets that go */
+    int8_t noteKey_[128];
+    std::atomic<int16_t> ccParam_[128];            /* MIDI learn: the parameter each CC moves, -1 none */
+    std::atomic<int> learnParam_{-1};
+    std::atomic<uint32_t> learnSeq_{0};
+    void setMidiMap(const char *s);
+    void applyCc(uint32_t p, uint8_t value);                          /* the key each held note pressed (-1 none): its note-off lets that go */
     bool hostPlaying_ = false;
     std::atomic<bool> uiHostPlaying_{false};
     bool syncOn_ = false;

@@ -5,6 +5,8 @@
  * regions, the mouse acts on them. */
 #include "DistrhoUI.hpp"
 #include "ChoppahPlugin.hpp"
+#include "DistrhoStandaloneUtils.hpp"
+#include "DistrhoPluginUtils.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -26,8 +28,10 @@ const char ROLE_L[N_ROLES] = {'K', 'S', 'H', 'P'};
 
 enum Act {
     A_NONE, A_KNOB, A_TOGGLE, A_BREAK_PREV, A_BREAK_NEXT, A_BREAK_OPEN, A_LOAD, A_PLAYMODE, A_TAB, A_WHITE, A_BLACK,
-    A_SLICE, A_BROWSE_ITEM, A_BROWSE_CLOSE, A_USERBARS, A_SELECT, A_FXTYPE, A_POPUP_ITEM, A_POPUP_CLOSE, A_TEMPOSRC
+    A_SLICE, A_BROWSE_ITEM, A_BROWSE_CLOSE, A_USERBARS, A_SELECT, A_FXTYPE, A_POPUP_ITEM, A_POPUP_CLOSE, A_TEMPOSRC,
+    A_FREEPLAY, A_CTX_ITEM, A_CTX_CLOSE, A_SA_MIDI, A_SA_BUFFER
 };
+enum { CTX_LEARN, CTX_FORGET, CTX_CANCEL, CTX_DEFAULT };
 struct Region {
     float x, y, w, h;
     Act act;
@@ -44,8 +48,10 @@ public:
     ChoppahUI() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT)
     {
         loadSharedResources();
-        for (uint32_t i = 0; i < pCount; i++)
+        for (uint32_t i = 0; i < pCount; i++) {
             values_[i] = param(i).def;
+            ccOf_[i] = -1;
+        }
         const double sf = getScaleFactor();
         setGeometryConstraints((uint)(W * 0.6 * sf), (uint)(H * 0.6 * sf), true, false);
         if (sf != 1.0)
@@ -67,6 +73,29 @@ protected:
     void uiIdle() override
     {
         if (dsp_) {
+            /* MIDI learn: the map for the knobs' tags; a change to it saved with the project ("midimap" state) */
+            for (auto &c : ccOf_)
+                c = -1;
+            for (int cc = 0; cc < 128; cc++) {
+                const int p = dsp_->uiParamOfCc(cc);
+                if (p >= 0 && p < (int)pCount) {
+                    ccOf_[p] = (int8_t)cc;
+                    values_[p] = dsp_->uiParamValue((uint32_t)p);   /* (a CC moves it: show where it is) */
+                }
+            }
+            if (dsp_->uiLearnSeq() != learnSeq_) {
+                learnSeq_ = dsp_->uiLearnSeq();
+                setState("midimap", dsp_->midiMapString().c_str());
+            }
+            learning_ = dsp_->uiLearning();
+            if (!standaloneSetup_ && std::strstr(getPluginFormatName(), "Standalone")) {   /* no DAW: its own transport */
+                standaloneSetup_ = true;
+                setParam(pPlayMode, (float)PLAY_FREE);
+                setParam(pFreePlay, 0.0f);
+                setParam(pTempoSrc, (float)TEMPO_MANUAL);
+                if (supportsMIDI() && !isMIDIEnabled())
+                    requestMIDI();
+            }
             dsp_->uiStatus(st_);
             if (st_.hasBreak && st_.breakId != peaksId_ && dsp_->uiPeaks(st_.breakId, peaks_))
                 peaksId_ = st_.breakId;
@@ -109,6 +138,32 @@ protected:
             drawBrowser();
         if (popupParam_ >= 0)
             drawPopup();
+        if (ctxParam_ >= 0)
+            drawContext();
+    }
+
+    void drawContext()                         /* the right-click menu: MIDI learn and the default */
+    {
+        const ParamInfo &p = param((uint32_t)ctxParam_);
+        std::vector<std::pair<int, std::string>> items;
+        if (learning_ == ctxParam_)
+            items.push_back({CTX_CANCEL, "CANCEL LEARN"});
+        else
+            items.push_back({CTX_LEARN, "MIDI LEARN"});
+        if (ccOf_[ctxParam_] >= 0)
+            items.push_back({CTX_FORGET, "FORGET CC " + std::to_string(ccOf_[ctxParam_])});
+        items.push_back({CTX_DEFAULT, "RESET TO DEFAULT"});
+        const float w = 170, rh = 22, h = 26 + items.size() * rh + 6;
+        float x = std::min(ctxX_, W - w - 4), y = std::min(ctxY_, H - h - 4);
+        addRegion(0, 0, W, H, A_CTX_CLOSE);
+        box(x, y, w, h, PANEL, 5);
+        outline(x, y, w, h, AMBER, 5);
+        label(x + 10, y + 13, p.name, 9, FAINT);
+        for (size_t i = 0; i < items.size(); i++) {
+            const float iy = y + 24 + i * rh;
+            label(x + 12, iy + rh / 2, items[i].second.c_str(), 10.5f, FG);
+            addRegion(x + 4, iy, w - 8, rh, A_CTX_ITEM, items[i].first);
+        }
     }
 
     /* text helpers */
@@ -178,17 +233,37 @@ protected:
             addRegion(x, 10, pw / 3, 22, A_PLAYMODE, i);
         }
         const bool running = st_.st.playing;
+        if (mode == PLAY_FREE) {               /* FREE RUN's own PLAY / STOP (the space bar too, standalone) */
+            const bool on = values_[pFreePlay] >= 0.5f;
+            const float bx2 = px + pw - 92, by = 35;
+            box(bx2, by, 92, 19, on ? AMBER : RAISE, 3);
+            beginPath();
+            if (on)
+                rect(bx2 + 10, by + 5, 9, 9);
+            else {
+                moveTo(bx2 + 10, by + 4);
+                lineTo(bx2 + 19, by + 9.5f);
+                lineTo(bx2 + 10, by + 15);
+                closePath();
+            }
+            fillColor(on ? BG : AMBER);
+            fill();
+            label(bx2 + 56, by + 10, on ? "STOP" : "PLAY", 10, on ? BG : FG, ALIGN_CENTER | ALIGN_MIDDLE);
+            addRegion(bx2, by, 92, 19, A_FREEPLAY);
+        }
         std::snprintf(line, sizeof line, "%.1f BPM", st_.tempo);
         label(px + 2, 44, line, 12, FG);
         std::snprintf(line, sizeof line, "TEMPO: %s", (int)values_[pTempoSrc] == TEMPO_HOST ? "HOST" : "MANUAL");
         label(px + 86, 44, line, 9.5f, DIM);
         addRegion(px + 80, 36, 100, 16, A_TEMPOSRC);
-        beginPath();
-        circle(px + pw - 8, 44, 4.5f);
-        fillColor(running ? AMBER : LINE);
-        fill();
-        label(px + pw - 18, 44, running ? "RUNNING" : "STOPPED", 9.5f, running ? AMBER : FAINT,
-              ALIGN_RIGHT | ALIGN_MIDDLE);
+        if (mode != PLAY_FREE) {
+            beginPath();
+            circle(px + pw - 8, 44, 4.5f);
+            fillColor(running ? AMBER : LINE);
+            fill();
+            label(px + pw - 18, 44, running ? "RUNNING" : "STOPPED", 9.5f, running ? AMBER : FAINT,
+                  ALIGN_RIGHT | ALIGN_MIDDLE);
+        }
         if (st_.error[0])
             label(bx, 60, st_.error, 9.5f, ROLE_C[1]);
     }
@@ -328,7 +403,21 @@ protected:
             addRegion(tx, y, tw - 4, 26, A_TAB, i);
             tx += tw;
         }
-        label(x + 1000, y + 13, keysHint().c_str(), 9, FAINT, ALIGN_RIGHT | ALIGN_MIDDLE);
+        if (isUsingNativeAudio()) {            /* the standalone: MIDI in and the audio buffer */
+            char t[48];
+            const bool midiOn = isMIDIEnabled();
+            std::snprintf(t, sizeof t, "MIDI IN: %s", midiOn ? "ON" : supportsMIDI() ? "OFF (CLICK)" : "NONE");
+            box(x + 640, y + 2, 170, 22, midiOn ? Color(60, 52, 36) : RAISE, 3);
+            label(x + 725, y + 13, t, 9.5f, midiOn ? AMBER : DIM, ALIGN_CENTER | ALIGN_MIDDLE);
+            if (supportsMIDI() && !midiOn)
+                addRegion(x + 640, y + 2, 170, 22, A_SA_MIDI);
+            std::snprintf(t, sizeof t, "BUFFER: %u", getBufferSize());
+            box(x + 820, y + 2, 180, 22, RAISE, 3);
+            label(x + 910, y + 13, t, 9.5f, supportsBufferSizeChanges() ? FG : DIM, ALIGN_CENTER | ALIGN_MIDDLE);
+            if (supportsBufferSizeChanges())
+                addRegion(x + 820, y + 2, 180, 22, A_SA_BUFFER);
+        } else
+            label(x + 1000, y + 13, keysHint().c_str(), 9, FAINT, ALIGN_RIGHT | ALIGN_MIDDLE);
     }
 
     /* where the keys are on a MIDI keyboard, in the layout chosen */
@@ -359,8 +448,23 @@ protected:
     }
 
     /* a knob: cw wide, its label above, its value below; a click on a choice steps it, a drag turns it */
+    /* MIDI learn's mark on a control: LEARN while it waits for a CC, the CC once it has one */
+    void learnTag(float x, float y, float cw, uint32_t pi)
+    {
+        if (learning_ == (int)pi) {
+            box(x + 2, y - 2, cw - 4, 66, Color(255, 178, 26, 0.10f), 4);
+            outline(x + 2, y - 2, cw - 4, 66, AMBER, 4, 1.5f);
+            label(x + cw - 5, y + 4, "LEARN", 8, AMBER, ALIGN_RIGHT | ALIGN_MIDDLE);
+        } else if (ccOf_[pi] >= 0) {
+            char t[8];
+            std::snprintf(t, sizeof t, "CC%d", ccOf_[pi]);
+            label(x + cw - 5, y + 4, t, 8, PADC, ALIGN_RIGHT | ALIGN_MIDDLE);
+        }
+    }
+
     void knob(float x, float y, uint32_t pi, float cw = 78, float r = 17, const char *name = nullptr)
     {
+        learnTag(x, y, cw, pi);
         const ParamInfo &p = param(pi);
         const float cx = x + cw / 2, cy = y + 30;
         label(cx, y + 6, name ? name : p.shortName, 9, DIM, ALIGN_CENTER | ALIGN_MIDDLE);
@@ -425,7 +529,7 @@ protected:
         const char *const NOTE[] = {
             fm1 ? "White keys play the 16 slices, black keys the 11 pads," : "Chromatic (the firmware's MIDI notes):",
             fm1 ? "as on the FM-1. OCTAVE moves them on your keyboard." : "C3-D#4 the slices, E4-D5 the pads.",
-            "Hold a white key to loop its slice (KEY + SLICE sets how).",
+            "Right-click any knob for MIDI LEARN. Hold a white key to loop.",
             "COMPLEX above 0: the generator rearranges the loop.",
             "Notes outside the keyboard above do nothing.",
             "Mod wheel: the record under TAPE STOP's SCRATCH.",
@@ -453,6 +557,11 @@ protected:
             box(sx + cw - 48, y + 6, 40, 22, isOn && type ? AMBER : RAISE, 11);
             label(sx + cw - 28, y + 17, isOn ? "ON" : "OFF", 9.5f, isOn && type ? BG : DIM, ALIGN_CENTER | ALIGN_MIDDLE);
             addRegion(sx + cw - 48, y + 6, 40, 22, A_TOGGLE, (int)on);
+            if (ccOf_[on] >= 0 || learning_ == (int)on) {
+                char t[8];
+                std::snprintf(t, sizeof t, learning_ == (int)on ? "LEARN" : "CC%d", ccOf_[on]);
+                label(sx + cw - 28, y + 34, t, 8, learning_ == (int)on ? AMBER : PADC, ALIGN_CENTER | ALIGN_MIDDLE);
+            }
             if (!type) {
                 label(sx + cw / 2, y + 120, "EMPTY SLOT", 10, FAINT, ALIGN_CENTER | ALIGN_MIDDLE);
                 continue;
@@ -664,6 +773,17 @@ protected:
     {
         const float s = (float)getWidth() / W;
         const float mx = (float)ev.pos.getX() / s, my = (float)ev.pos.getY() / s;
+        if (ev.button == 2 && ev.press) {      /* right click: MIDI learn for that control */
+            const Region *r = hit(mx, my);
+            if (r && (r->act == A_KNOB || r->act == A_TOGGLE) && r->arg != (int)pBreak) {
+                ctxParam_ = r->arg;
+                ctxX_ = mx;
+                ctxY_ = my;
+            } else
+                ctxParam_ = -1;
+            repaint();
+            return true;
+        }
         if (ev.button != 1)
             return false;
         if (!ev.press) {
@@ -755,6 +875,28 @@ protected:
             break;
         }
         case A_POPUP_CLOSE: popupParam_ = -1; break;
+        case A_CTX_CLOSE: ctxParam_ = -1; break;
+        case A_CTX_ITEM:
+            if (dsp_) {
+                if (r->arg == CTX_LEARN) dsp_->uiLearn(ctxParam_);
+                else if (r->arg == CTX_CANCEL) dsp_->uiLearn(-1);
+                else if (r->arg == CTX_FORGET) dsp_->uiForget((uint32_t)ctxParam_);
+            }
+            if (r->arg == CTX_DEFAULT)
+                setParam((uint32_t)ctxParam_, param((uint32_t)ctxParam_).def);
+            ctxParam_ = -1;
+            break;
+        case A_FREEPLAY: setParam(pFreePlay, values_[pFreePlay] >= 0.5f ? 0.0f : 1.0f); break;
+        case A_SA_MIDI: requestMIDI(); break;
+        case A_SA_BUFFER: {
+            static const uint SIZES[] = {64, 128, 256, 512, 1024, 2048};
+            const uint cur = getBufferSize();
+            uint next = SIZES[0];
+            for (uint sz : SIZES)
+                if (sz > cur) { next = sz; break; }
+            requestBufferSizeChange(next);
+            break;
+        }
         case A_NONE: break;
         }
         repaint();
@@ -782,6 +924,19 @@ protected:
             repaint();
         }
         return true;
+    }
+
+    bool onKeyboard(const KeyboardEvent &ev) override
+    {
+        if (ev.press && ev.key == ' ' && (int)values_[pPlayMode] == PLAY_FREE) {
+            setParam(pFreePlay, values_[pFreePlay] >= 0.5f ? 0.0f : 1.0f);
+            return true;
+        }
+        if (ev.press && ev.key == kKeyEscape && dsp_ && learning_ >= 0) {
+            dsp_->uiLearn(-1);
+            return true;
+        }
+        return false;
     }
 
     bool onScroll(const ScrollEvent &ev) override
@@ -814,6 +969,12 @@ private:
     int popupParam_ = -1, popupSlot_ = 0;
     float popupX_ = 0, popupY_ = 0;
     std::chrono::steady_clock::time_point lastClick_{};
+    int8_t ccOf_[pCount];                      /* MIDI learn: each parameter's CC, -1 none */
+    int learning_ = -1;
+    uint32_t learnSeq_ = 0;
+    int ctxParam_ = -1;
+    float ctxX_ = 0, ctxY_ = 0;
+    bool standaloneSetup_ = false;
     int lastClickParam_ = -1;
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChoppahUI)
